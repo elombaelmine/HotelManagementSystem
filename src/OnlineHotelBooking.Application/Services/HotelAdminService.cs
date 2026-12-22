@@ -1,7 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using OnlineHotelBooking.Domain.Entities;
+using OnlineHotelBooking.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
 using OnlineHotelBooking.Application.Common;
 using OnlineHotelBooking.Application.Interfaces;
 using OnlineHotelBooking.Infrastructure.Data;
+
 
 namespace OnlineHotelBooking.Application.Services;
 
@@ -69,5 +72,52 @@ public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) 
             .Distinct()
             .OrderBy(city => city)
             .ToListAsync();
+    }
+
+    public async Task<HotelFormOptions> GetFormOptionsAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+
+        var amenities = await db.Amenities
+            .OrderBy(a => a.Name)
+            .Select(a => new AmenityOption(a.Id, a.Name))
+            .ToListAsync();
+
+        var managers = await db.HotelManagers
+            .Where(m => m.Status == UserStatus.Active)
+            .OrderBy(m => m.FirstName).ThenBy(m => m.LastName)
+            .Select(m => new ManagerOption(m.Id, m.FirstName + " " + m.LastName))
+            .ToListAsync();
+
+        return new HotelFormOptions(amenities, managers);
+    }
+
+    public async Task<string?> CreateHotelAsync(HotelInput input)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+
+        var name = input.Name.Trim();
+        if (await db.Hotels.AnyAsync(h => h.Name == name))
+        {
+            return "A hotel with this name already exists.";
+        }
+
+        db.Hotels.Add(new Hotel
+        {
+            Name = name,
+            Stars = input.Stars,
+            City = input.City,
+            Country = "Cameroon",
+            Address = input.Address.Trim(),
+            PhoneNumber = input.PhoneNumber.Trim(),
+            Email = input.Email.Trim(),
+            Description = input.Description.Trim(),
+            ManagerId = string.IsNullOrEmpty(input.ManagerId) ? null : input.ManagerId,
+            Status = input.IsActive ? HotelStatus.Active : HotelStatus.Suspended,
+            HotelAmenities = input.AmenityIds.Select(id => new HotelAmenity { AmenityId = id }).ToList()
+        });
+        await db.SaveChangesAsync();
+
+        return null;
     }
 }

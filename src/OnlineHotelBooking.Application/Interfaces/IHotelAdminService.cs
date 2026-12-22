@@ -10,6 +10,12 @@ public interface IHotelAdminService
 
     /// <summary>The cities that have a hotel, for the City filter.</summary>
     Task<IReadOnlyList<string>> GetCitiesAsync();
+
+    /// <summary>The amenities and managers to choose from in the hotel form.</summary>
+    Task<HotelFormOptions> GetFormOptionsAsync();
+
+    /// <summary>Saves a new hotel. Returns an error message, or null when it worked.</summary>
+    Task<string?> CreateHotelAsync(HotelInput input);
 }
 
 /// <summary>One row of the hotels table.</summary>
@@ -21,6 +27,12 @@ public record HotelListItem(
     string? ManagerName,
     int RoomCount,
     HotelStatus Status);
+
+public record AmenityOption(int Id, string Name);
+
+public record ManagerOption(string Id, string Name);
+
+public record HotelFormOptions(IReadOnlyList<AmenityOption> Amenities, IReadOnlyList<ManagerOption> Managers);
 
 public enum HotelSort { Name, Rooms, Stars }
 

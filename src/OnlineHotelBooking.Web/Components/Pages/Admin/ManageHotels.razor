@@ -3,7 +3,22 @@
 
 <PageTitle>Hotels - StayEase</PageTitle>
 
-<h1 class="h3 mb-4">Hotels</h1>
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 mb-0">Hotels</h1>
+    <button type="button" class="btn btn-primary" @onclick="OpenForm">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Create hotel
+    </button>
+</div>
+
+@if (message is not null)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+
+@if (showForm)
+{
+    <HotelForm OnSaved="HotelSavedAsync" OnCancel="CloseForm" />
+}
 
 <div class="card mb-3">
     <div class="card-body row g-3">
@@ -101,6 +116,8 @@ else
     private readonly HotelListQuery query = new();
     private IReadOnlyList<string> cities = [];
     private PagedResult<HotelListItem>? result;
+    private bool showForm;
+    private string? message;
 
     protected override async Task OnInitializedAsync()
     {
@@ -122,6 +139,22 @@ else
     private async Task GoToPageAsync(int page)
     {
         query.Page = page;
+        await LoadAsync();
+    }
+
+    private void OpenForm()
+    {
+        message = null;
+        showForm = true;
+    }
+
+    private void CloseForm() => showForm = false;
+
+    private async Task HotelSavedAsync(string hotelName)
+    {
+        showForm = false;
+        message = $"{hotelName} was created.";
+        cities = await HotelAdmin.GetCitiesAsync();
         await LoadAsync();
     }
 }

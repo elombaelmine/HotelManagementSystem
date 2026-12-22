@@ -1,0 +1,172 @@
+﻿@* The "Create hotel" window. The page opens it, and it tells the page when a hotel is saved. *@
+@inject IHotelAdminService HotelAdmin
+
+<div class="modal d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="hotel-form-title">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <EditForm EditContext="editContext" OnValidSubmit="SaveAsync" class="modal-content">
+            <DataAnnotationsValidator />
+
+            <div class="modal-header">
+                <div>
+                    <h2 id="hotel-form-title" class="h4 mb-0">Create hotel</h2>
+                    <p class="text-secondary mb-0">Add a new hotel to the group</p>
+                </div>
+                <button type="button" class="btn-close" aria-label="Close" @onclick="OnCancel"></button>
+            </div>
+
+            <div class="modal-body">
+                @if (error is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@error</div>
+                }
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="name" class="form-label">Hotel name <span class="text-primary">*</span></label>
+                        <InputText id="name" class="form-control" placeholder="e.g. StayEase Limbé Bay" @bind-Value="input.Name" />
+                        <ValidationMessage For="() => input.Name" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <span class="form-label d-block">Star rating <span class="text-primary">*</span></span>
+                        <div class="d-flex align-items-center">
+                            @for (var i = 1; i <= 5; i++)
+                            {
+                                var star = i;
+                                <button type="button" class="btn btn-link p-1 fs-5 lh-1" aria-label="@star out of 5 stars"
+                                        aria-pressed="@(star == input.Stars ? "true" : "false")" @onclick="() => SetStars(star)">
+                                    <i class="bi @(star <= input.Stars ? "bi-star-fill" : "bi-star")" aria-hidden="true"></i>
+                                </button>
+                            }
+                            <span class="text-secondary ms-2">@input.Stars / 5</span>
+                        </div>
+                        <ValidationMessage For="() => input.Stars" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="hotel-city" class="form-label">City <span class="text-primary">*</span></label>
+                        <InputSelect id="hotel-city" class="form-select" @bind-Value="input.City">
+                            <option value="">Choose a city</option>
+                            @foreach (var city in Cities)
+                            {
+                                <option value="@city">@city</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="() => input.City" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="address" class="form-label">Address <span class="text-primary">*</span></label>
+                        <InputText id="address" class="form-control" @bind-Value="input.Address" />
+                        <ValidationMessage For="() => input.Address" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="phone" class="form-label">Phone <span class="text-primary">*</span></label>
+                        <InputText id="phone" type="tel" class="form-control" placeholder="+237 ..." @bind-Value="input.PhoneNumber" />
+                        <ValidationMessage For="() => input.PhoneNumber" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="email" class="form-label">Email <span class="text-primary">*</span></label>
+                        <InputText id="email" type="email" class="form-control" @bind-Value="input.Email" />
+                        <ValidationMessage For="() => input.Email" />
+                    </div>
+
+                    <div class="col-12">
+                        <label for="description" class="form-label">Description</label>
+                        <InputTextArea id="description" class="form-control" rows="3" @bind-Value="input.Description" />
+                        <ValidationMessage For="() => input.Description" />
+                    </div>
+
+                    <div class="col-12">
+                        <span class="form-label d-block">Amenities</span>
+                        <div class="d-flex flex-wrap gap-2">
+                            @foreach (var amenity in options.Amenities)
+                            {
+                                var selected = input.AmenityIds.Contains(amenity.Id);
+                                <button type="button" class="btn btn-sm rounded-pill @(selected ? "btn-primary" : "btn-outline-primary")"
+                                        aria-pressed="@(selected ? "true" : "false")" @onclick="() => ToggleAmenity(amenity.Id)">
+                                    @amenity.Name
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="manager" class="form-label">Assign hotel manager</label>
+                        <InputSelect id="manager" class="form-select" @bind-Value="input.ManagerId">
+                            <option value="">Not assigned</option>
+                            @foreach (var manager in options.Managers)
+                            {
+                                <option value="@manager.Id">@manager.Name</option>
+                            }
+                        </InputSelect>
+                    </div>
+
+                    <div class="col-md-6">
+                        <span class="form-label d-block">Status</span>
+                        <div class="form-check form-switch">
+                            <InputCheckbox id="active" class="form-check-input" @bind-Value="input.IsActive" />
+                            <label for="active" class="form-check-label">@(input.IsActive ? "Active" : "Suspended")</label>
+                        </div>
+                        <small class="text-secondary">Suspended hotels do not appear in search results</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-primary" @onclick="OnCancel">Cancel</button>
+                <button type="submit" class="btn btn-primary" disabled="@isSaving">Create hotel</button>
+            </div>
+        </EditForm>
+    </div>
+</div>
+<div class="modal-backdrop show"></div>
+
+@code {
+    private static readonly string[] Cities = ["Douala", "Yaoundé", "Kribi", "Limbé", "Bafoussam"];
+
+    /// <summary>Called with the hotel name after it is saved.</summary>
+    [Parameter] public EventCallback<string> OnSaved { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private readonly HotelInput input = new();
+    private EditContext editContext = default!;
+    private HotelFormOptions options = new([], []);
+    private string? error;
+    private bool isSaving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        editContext = new EditContext(input);
+        options = await HotelAdmin.GetFormOptionsAsync();
+    }
+
+    private void SetStars(int stars)
+    {
+        input.Stars = stars;
+        // The stars are plain buttons, so we tell the form that this field changed.
+        editContext.NotifyFieldChanged(editContext.Field(nameof(HotelInput.Stars)));
+    }
+
+    private void ToggleAmenity(int amenityId)
+    {
+        if (!input.AmenityIds.Remove(amenityId))
+        {
+            input.AmenityIds.Add(amenityId);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        isSaving = true;
+        error = await HotelAdmin.CreateHotelAsync(input);
+        isSaving = false;
+
+        if (error is null)
+        {
+            await OnSaved.InvokeAsync(input.Name.Trim());
+        }
+    }
+}
