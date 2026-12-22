@@ -1,0 +1,174 @@
+﻿@* The window to create a staff account. It tells the page when the account is saved. *@
+@using OnlineHotelBooking.Application.Services
+@inject IStaffService Staff
+
+<div class="modal d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="staff-form-title">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <EditForm EditContext="editContext" OnValidSubmit="SaveAsync" class="modal-content">
+            <DataAnnotationsValidator />
+
+            <div class="modal-header">
+                <h2 id="staff-form-title" class="h4 mb-0">Create staff account</h2>
+                <button type="button" class="btn-close" aria-label="Close" @onclick="OnCancel"></button>
+            </div>
+
+            <div class="modal-body">
+                @if (error is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@error</div>
+                }
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="first-name" class="form-label">First name</label>
+                        <InputText id="first-name" class="form-control" @bind-Value="input.FirstName" />
+                        <ValidationMessage For="() => input.FirstName" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="last-name" class="form-label">Last name</label>
+                        <InputText id="last-name" class="form-control" @bind-Value="input.LastName" />
+                        <ValidationMessage For="() => input.LastName" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="email" class="form-label">Email</label>
+                        <InputText id="email" type="email" class="form-control" autocomplete="off" @bind-Value="input.Email" />
+                        <ValidationMessage For="() => input.Email" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="phone" class="form-label">Phone number</label>
+                        <InputText id="phone" type="tel" class="form-control" placeholder="+237 ..." @bind-Value="input.PhoneNumber" />
+                        <ValidationMessage For="() => input.PhoneNumber" />
+                    </div>
+
+                    <div class="col-12">
+                        <span class="form-label d-block">Role</span>
+                        <div class="row g-2">
+                            @foreach (var choice in RoleChoices)
+                            {
+                                <div class="col-md-4">
+                                    <button type="button" aria-pressed="@(input.Role == choice.Role ? "true" : "false")"
+                                            class="btn w-100 text-start @(input.Role == choice.Role ? "btn-primary" : "btn-outline-primary")"
+                                            @onclick="() => SetRole(choice.Role)">
+                                        <i class="bi bi-@choice.Icon me-1" aria-hidden="true"></i> @RoleNames.Label(choice.Role)
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                        <ValidationMessage For="() => input.Role" />
+                    </div>
+
+                    @if (selected is not null)
+                    {
+                        <div class="col-12">
+                            <div class="access-box">
+                                <p class="fw-semibold mb-2">This role can access:</p>
+                                <div class="row g-1">
+                                    @foreach (var item in selected.Access)
+                                    {
+                                        <div class="col-md-6">
+                                            <i class="bi bi-check-circle-fill text-primary me-1" aria-hidden="true"></i> @item
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    <div class="col-12">
+                        <label for="staff-hotel" class="form-label">Assigned hotel</label>
+                        <InputSelect id="staff-hotel" class="form-select" disabled="@(input.Role == Roles.Administrator)" @bind-Value="input.HotelId">
+                            <option value="">@(input.Role == Roles.Administrator ? "All hotels" : "Not assigned")</option>
+                            @foreach (var hotel in Hotels)
+                            {
+                                <option value="@hotel.Id">@hotel.Name</option>
+                            }
+                        </InputSelect>
+                    </div>
+
+                    <div class="col-12">
+                        <label for="password" class="form-label">Temporary password</label>
+                        <div class="input-group">
+                            <InputText id="password" type="@(showPassword ? "text" : "password")" class="form-control" autocomplete="new-password" @bind-Value="input.Password" />
+                            <button type="button" class="btn btn-outline-primary" aria-label="@(showPassword ? "Hide password" : "Show password")"
+                                    @onclick="() => showPassword = !showPassword">
+                                <i class="bi @(showPassword ? "bi-eye-slash" : "bi-eye")" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" class="btn btn-outline-primary" @onclick="GeneratePassword">Generate</button>
+                        </div>
+                        <small class="text-secondary">At least 8 characters, with an uppercase letter, a lowercase letter, a number and a symbol</small>
+                        <ValidationMessage For="() => input.Password" />
+                    </div>
+
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <InputCheckbox id="staff-active" class="form-check-input" @bind-Value="input.IsActive" />
+                            <label for="staff-active" class="form-check-label">Active account: this person can log in immediately</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-primary" @onclick="OnCancel">Cancel</button>
+                <button type="submit" class="btn btn-primary" disabled="@isSaving">Create account</button>
+            </div>
+        </EditForm>
+    </div>
+</div>
+<div class="modal-backdrop show"></div>
+
+@code {
+    private record RoleChoice(string Role, string Icon, string[] Access);
+
+    private static readonly RoleChoice[] RoleChoices =
+    [
+        new(Roles.Administrator, "shield-lock", ["Hotels", "Staff accounts", "Reports", "Audit logs", "Settings"]),
+        new(Roles.HotelManager, "building", ["Hotel details", "Room types and rooms", "Seasonal prices", "Extra services", "Reservations", "Reviews and reports"]),
+        new(Roles.Receptionist, "person-badge", ["Arrivals and departures", "Check-in and check-out", "Walk-in bookings", "Room status", "Extra services"])
+    ];
+
+    [Parameter, EditorRequired] public IReadOnlyList<HotelOption> Hotels { get; set; } = [];
+
+    /// <summary>Called with the person's name after the account is saved.</summary>
+    [Parameter] public EventCallback<string> OnSaved { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private readonly StaffInput input = new();
+    private EditContext editContext = default!;
+    private RoleChoice? selected;
+    private string? error;
+    private bool showPassword;
+    private bool isSaving;
+
+    protected override void OnInitialized() => editContext = new EditContext(input);
+
+    private void SetRole(string role)
+    {
+        input.Role = role;
+        selected = RoleChoices.First(c => c.Role == role);
+        if (role == Roles.Administrator)
+        {
+            input.HotelId = null;
+        }
+        editContext.NotifyFieldChanged(editContext.Field(nameof(StaffInput.Role)));
+    }
+
+    private void GeneratePassword()
+    {
+        input.Password = PasswordGenerator.Create();
+        showPassword = true;
+        editContext.NotifyFieldChanged(editContext.Field(nameof(StaffInput.Password)));
+    }
+
+    private async Task SaveAsync()
+    {
+        isSaving = true;
+        error = await Staff.CreateStaffAsync(input);
+        isSaving = false;
+
+        if (error is null)
+        {
+            await OnSaved.InvokeAsync($"{input.FirstName.Trim()} {input.LastName.Trim()}");
+        }
+    }
+}

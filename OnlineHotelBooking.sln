@@ -14,6 +14,9 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OnlineHotelBooking.Web", "src\OnlineHotelBooking.Web\OnlineHotelBooking.Web.csproj", "{79143B48-4924-44B3-95D6-78986E4571B9}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+	ProjectSection(SolutionItems) = preProject
+		StaffServiceTests.cs = StaffServiceTests.cs
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OnlineHotelBooking.Tests", "tests\OnlineHotelBooking.Tests\OnlineHotelBooking.Tests.csproj", "{5B48001B-28A5-4587-9F8A-2466555EE57E}"
 EndProject
@@ -97,5 +100,8 @@ Global
 		{6B9B870C-775D-48BF-B73F-9898811274BC} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{79143B48-4924-44B3-95D6-78986E4571B9} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{5B48001B-28A5-4587-9F8A-2466555EE57E} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {AE9C5FAC-7295-4EF7-B4ED-B2017272AAE0}
 	EndGlobalSection
 EndGlobal
