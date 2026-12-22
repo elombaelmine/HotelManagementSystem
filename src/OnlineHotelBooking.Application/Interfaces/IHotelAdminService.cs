@@ -16,6 +16,18 @@ public interface IHotelAdminService
 
     /// <summary>Saves a new hotel. Returns an error message, or null when it worked.</summary>
     Task<string?> CreateHotelAsync(HotelInput input);
+
+    /// <summary>The current values of a hotel, to fill the form. Null when it does not exist.</summary>
+    Task<HotelInput?> GetHotelAsync(int id);
+
+    /// <summary>Saves the changes of a hotel. Returns an error message, or null when it worked.</summary>
+    Task<string?> UpdateHotelAsync(int id, HotelInput input);
+
+    /// <summary>Activates or suspends a hotel (FR-30).</summary>
+    Task SetActiveAsync(int id, bool isActive);
+
+    /// <summary>Deletes an empty hotel. Returns an error message, or null when it worked.</summary>
+    Task<string?> DeleteHotelAsync(int id);
 }
 
 /// <summary>One row of the hotels table.</summary>

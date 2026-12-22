@@ -1,4 +1,4 @@
-﻿@* The "Create hotel" window. The page opens it, and it tells the page when a hotel is saved. *@
+﻿@* The window to create a hotel, or to edit one when HotelId is given. It tells the page when the hotel is saved. *@
 @inject IHotelAdminService HotelAdmin
 
 <div class="modal d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="hotel-form-title">
@@ -8,8 +8,8 @@
 
             <div class="modal-header">
                 <div>
-                    <h2 id="hotel-form-title" class="h4 mb-0">Create hotel</h2>
-                    <p class="text-secondary mb-0">Add a new hotel to the group</p>
+                    <h2 id="hotel-form-title" class="h4 mb-0">@Title</h2>
+                    <p class="text-secondary mb-0">@(IsNew ? "Add a new hotel to the group" : "Change the details of this hotel")</p>
                 </div>
                 <button type="button" class="btn-close" aria-label="Close" @onclick="OnCancel"></button>
             </div>
@@ -118,7 +118,7 @@
 
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-primary" @onclick="OnCancel">Cancel</button>
-                <button type="submit" class="btn btn-primary" disabled="@isSaving">Create hotel</button>
+                <button type="submit" class="btn btn-primary" disabled="@isSaving">@(IsNew ? "Create hotel" : "Save changes")</button>
             </div>
         </EditForm>
     </div>
@@ -128,11 +128,17 @@
 @code {
     private static readonly string[] SuggestedCities = ["Douala", "Yaoundé", "Kribi", "Limbé", "Bafoussam"];
 
+    /// <summary>The hotel to edit. Empty to create a new one.</summary>
+    [Parameter] public int? HotelId { get; set; }
+
     /// <summary>Called with the hotel name after it is saved.</summary>
     [Parameter] public EventCallback<string> OnSaved { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
 
-    private readonly HotelInput input = new();
+    private bool IsNew => HotelId is null;
+    private string Title => IsNew ? "Create hotel" : "Edit hotel";
+
+    private HotelInput input = new();
     private EditContext editContext = default!;
     private HotelFormOptions options = new([], []);
     private string? error;
@@ -142,6 +148,19 @@
     {
         editContext = new EditContext(input);
         options = await HotelAdmin.GetFormOptionsAsync();
+
+        if (HotelId is int id)
+        {
+            var hotel = await HotelAdmin.GetHotelAsync(id);
+            if (hotel is null)
+            {
+                error = "This hotel no longer exists.";
+                return;
+            }
+
+            input = hotel;
+            editContext = new EditContext(input);
+        }
     }
 
     private void SetStars(int stars)
@@ -162,7 +181,9 @@
     private async Task SaveAsync()
     {
         isSaving = true;
-        error = await HotelAdmin.CreateHotelAsync(input);
+        error = HotelId is int id
+            ? await HotelAdmin.UpdateHotelAsync(id, input)
+            : await HotelAdmin.CreateHotelAsync(input);
         isSaving = false;
 
         if (error is null)

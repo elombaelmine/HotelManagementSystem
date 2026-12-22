@@ -1,10 +1,9 @@
-﻿using OnlineHotelBooking.Domain.Entities;
-using OnlineHotelBooking.Domain.Enums;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using OnlineHotelBooking.Application.Common;
 using OnlineHotelBooking.Application.Interfaces;
+using OnlineHotelBooking.Domain.Entities;
+using OnlineHotelBooking.Domain.Enums;
 using OnlineHotelBooking.Infrastructure.Data;
-
 
 namespace OnlineHotelBooking.Application.Services;
 
@@ -102,22 +101,122 @@ public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) 
             return "A hotel with this name already exists.";
         }
 
-        db.Hotels.Add(new Hotel
-        {
-            Name = name,
-            Stars = input.Stars,
-            City = input.City.Trim(),
-            Country = "Cameroon",
-            Address = input.Address.Trim(),
-            PhoneNumber = input.PhoneNumber.Trim(),
-            Email = input.Email.Trim(),
-            Description = input.Description.Trim(),
-            ManagerId = string.IsNullOrEmpty(input.ManagerId) ? null : input.ManagerId,
-            Status = input.IsActive ? HotelStatus.Active : HotelStatus.Suspended,
-            HotelAmenities = input.AmenityIds.Select(id => new HotelAmenity { AmenityId = id }).ToList()
-        });
+        var hotel = new Hotel { Country = "Cameroon" };
+        CopyToHotel(input, hotel);
+        db.Hotels.Add(hotel);
         await db.SaveChangesAsync();
 
         return null;
+    }
+
+    public async Task<HotelInput?> GetHotelAsync(int id)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+
+        return await db.Hotels
+            .Where(h => h.Id == id)
+            .Select(h => new HotelInput
+            {
+                Name = h.Name,
+                Stars = h.Stars,
+                City = h.City,
+                Address = h.Address,
+                PhoneNumber = h.PhoneNumber,
+                Email = h.Email,
+                Description = h.Description,
+                ManagerId = h.ManagerId,
+                IsActive = h.Status == HotelStatus.Active,
+                AmenityIds = h.HotelAmenities.Select(a => a.AmenityId).ToList()
+            })
+            .FirstOrDefaultAsync();
+    }
+
+    public async Task<string?> UpdateHotelAsync(int id, HotelInput input)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+
+        var hotel = await db.Hotels
+            .Include(h => h.HotelAmenities)
+            .FirstOrDefaultAsync(h => h.Id == id);
+        if (hotel is null)
+        {
+            return "This hotel no longer exists.";
+        }
+
+        // Another hotel must not have this name, but the hotel can keep its own.
+        var name = input.Name.Trim();
+        if (await db.Hotels.AnyAsync(h => h.Name == name && h.Id != id))
+        {
+            return "A hotel with this name already exists.";
+        }
+
+        CopyToHotel(input, hotel);
+        await db.SaveChangesAsync();
+
+        return null;
+    }
+
+    public async Task SetActiveAsync(int id, bool isActive)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+
+        var hotel = await db.Hotels.FindAsync(id);
+        if (hotel is not null)
+        {
+            hotel.Status = isActive ? HotelStatus.Active : HotelStatus.Suspended;
+            await db.SaveChangesAsync();
+        }
+    }
+
+    public async Task<string?> DeleteHotelAsync(int id)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+
+        var hotel = await db.Hotels.FindAsync(id);
+        if (hotel is null)
+        {
+            return null;
+        }
+
+        var isUsed = await db.RoomTypes.AnyAsync(t => t.HotelId == id)
+            || await db.Rooms.AnyAsync(r => r.HotelId == id)
+            || await db.HotelServices.AnyAsync(s => s.HotelId == id)
+            || await db.Receptionists.AnyAsync(r => r.HotelId == id);
+        if (isUsed)
+        {
+            return "This hotel has rooms, services or staff, so it cannot be deleted. Suspend it instead.";
+        }
+
+        db.Hotels.Remove(hotel);
+        await db.SaveChangesAsync();
+
+        return null;
+    }
+
+    /// <summary>Copies the form into the hotel. Used to create and to edit.</summary>
+    private static void CopyToHotel(HotelInput input, Hotel hotel)
+    {
+        hotel.Name = input.Name.Trim();
+        hotel.Stars = input.Stars;
+        hotel.City = input.City.Trim();
+        hotel.Address = input.Address.Trim();
+        hotel.PhoneNumber = input.PhoneNumber.Trim();
+        hotel.Email = input.Email.Trim();
+        hotel.Description = input.Description.Trim();
+        hotel.ManagerId = string.IsNullOrEmpty(input.ManagerId) ? null : input.ManagerId;
+        hotel.Status = input.IsActive ? HotelStatus.Active : HotelStatus.Suspended;
+
+        // Remove the amenities that were unticked, then add the new ones.
+        var removed = hotel.HotelAmenities.Where(a => !input.AmenityIds.Contains(a.AmenityId)).ToList();
+        foreach (var amenity in removed)
+        {
+            hotel.HotelAmenities.Remove(amenity);
+        }
+
+        var currentIds = hotel.HotelAmenities.Select(a => a.AmenityId).ToList();
+        foreach (var amenityId in input.AmenityIds.Except(currentIds))
+        {
+            hotel.HotelAmenities.Add(new HotelAmenity { AmenityId = amenityId });
+        }
     }
 }
