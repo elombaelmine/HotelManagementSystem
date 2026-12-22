@@ -1,6 +1,7 @@
 @page "/login"
 @using Microsoft.AspNetCore.Identity
 @using OnlineHotelBooking.Domain.Entities
+@layout AuthLayout
 @attribute [ExcludeFromInteractiveRouting]
 @inject SignInManager<ApplicationUser> SignInManager
 @inject UserManager<ApplicationUser> UserManager
@@ -9,13 +10,18 @@
 
 <PageTitle>Log in - StayEase</PageTitle>
 
-<div class="auth-card card">
+<div class="auth-page">
     <div class="auth-side">
-        <h2>Welcome back</h2>
-        <p>Log in to manage your stays or your hotel.</p>
+        <Brand OnDark="true" />
+        <div>
+            <h2>Welcome back</h2>
+            <p>Log in to see your reservations, the front desk or your hotel dashboard.</p>
+        </div>
+        <small>Guests · Receptionists · Hotel managers · Administrators</small>
     </div>
     <div class="auth-form">
-        <h1 class="h3 mb-4">Log in</h1>
+        <h1 class="h3 mb-1">Log in</h1>
+        <p class="text-secondary mb-4">Use your StayEase email and password.</p>
 
         @if (_error is not null)
         {
@@ -33,7 +39,10 @@
 
             <div class="mb-3">
                 <label class="form-label" for="password">Password</label>
-                <InputText id="password" type="password" class="form-control" autocomplete="current-password" @bind-Value="Input.Password" />
+                <div class="input-group">
+                    <InputText id="password" type="password" class="form-control" autocomplete="current-password" @bind-Value="Input.Password" />
+                    <button type="button" class="btn btn-outline-primary" aria-label="Show password" onclick="togglePassword(this)"><i class="bi bi-eye" aria-hidden="true"></i></button>
+                </div>
                 <ValidationMessage For="() => Input.Password" />
             </div>
 
