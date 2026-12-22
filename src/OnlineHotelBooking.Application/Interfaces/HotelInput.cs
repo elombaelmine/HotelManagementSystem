@@ -12,7 +12,8 @@ public class HotelInput
     [Range(1, 5, ErrorMessage = "Choose from 1 to 5 stars")]
     public int Stars { get; set; }
 
-    [Required(ErrorMessage = "Choose a city")]
+    [Required(ErrorMessage = "City is required")]
+    [StringLength(100, ErrorMessage = "Use 100 characters or fewer")]
     public string City { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Address is required")]

@@ -45,13 +45,14 @@
 
                     <div class="col-md-6">
                         <label for="hotel-city" class="form-label">City <span class="text-primary">*</span></label>
-                        <InputSelect id="hotel-city" class="form-select" @bind-Value="input.City">
-                            <option value="">Choose a city</option>
-                            @foreach (var city in Cities)
+                        <InputText id="hotel-city" class="form-control" list="city-suggestions"
+                                   placeholder="Choose or type a city" @bind-Value="input.City" />
+                        <datalist id="city-suggestions">
+                            @foreach (var city in SuggestedCities)
                             {
-                                <option value="@city">@city</option>
+                                <option value="@city"></option>
                             }
-                        </InputSelect>
+                        </datalist>
                         <ValidationMessage For="() => input.City" />
                     </div>
 
@@ -125,7 +126,7 @@
 <div class="modal-backdrop show"></div>
 
 @code {
-    private static readonly string[] Cities = ["Douala", "Yaoundé", "Kribi", "Limbé", "Bafoussam"];
+    private static readonly string[] SuggestedCities = ["Douala", "Yaoundé", "Kribi", "Limbé", "Bafoussam"];
 
     /// <summary>Called with the hotel name after it is saved.</summary>
     [Parameter] public EventCallback<string> OnSaved { get; set; }

@@ -106,7 +106,7 @@ public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) 
         {
             Name = name,
             Stars = input.Stars,
-            City = input.City,
+            City = input.City.Trim(),
             Country = "Cameroon",
             Address = input.Address.Trim(),
             PhoneNumber = input.PhoneNumber.Trim(),
