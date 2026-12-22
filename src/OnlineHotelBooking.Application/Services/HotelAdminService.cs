@@ -56,7 +56,8 @@ public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) 
                 h.Stars,
                 h.Manager == null ? null : h.Manager.FirstName + " " + h.Manager.LastName,
                 h.Rooms.Count,
-                h.Status))
+                h.Status,
+                h.PhotoUrls))
             .ToListAsync();
 
         return new PagedResult<HotelListItem>(items, totalCount, query.Page, query.PageSize);
@@ -126,7 +127,8 @@ public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) 
                 Description = h.Description,
                 ManagerId = h.ManagerId,
                 IsActive = h.Status == HotelStatus.Active,
-                AmenityIds = h.HotelAmenities.Select(a => a.AmenityId).ToList()
+                AmenityIds = h.HotelAmenities.Select(a => a.AmenityId).ToList(),
+                PhotoUrls = h.PhotoUrls
             })
             .FirstOrDefaultAsync();
     }
@@ -205,6 +207,7 @@ public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) 
         hotel.Description = input.Description.Trim();
         hotel.ManagerId = string.IsNullOrEmpty(input.ManagerId) ? null : input.ManagerId;
         hotel.Status = input.IsActive ? HotelStatus.Active : HotelStatus.Suspended;
+        hotel.PhotoUrls = input.PhotoUrls.ToList();
 
         // Remove the amenities that were unticked, then add the new ones.
         var removed = hotel.HotelAmenities.Where(a => !input.AmenityIds.Contains(a.AmenityId)).ToList();

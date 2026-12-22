@@ -38,7 +38,8 @@ public record HotelListItem(
     int Stars,
     string? ManagerName,
     int RoomCount,
-    HotelStatus Status);
+    HotelStatus Status,
+    IReadOnlyList<string> PhotoUrls);
 
 public record AmenityOption(int Id, string Name);
 

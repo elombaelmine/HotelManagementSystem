@@ -1,5 +1,6 @@
 ﻿@* The window to create a hotel, or to edit one when HotelId is given. It tells the page when the hotel is saved. *@
 @inject IHotelAdminService HotelAdmin
+@inject PhotoStorage Photos
 
 <div class="modal d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="hotel-form-title">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
@@ -81,6 +82,29 @@
                     </div>
 
                     <div class="col-12">
+                        <label for="photos" class="form-label">Photos</label>
+                        <InputFile id="photos" class="form-control" multiple accept=".jpg,.jpeg,.png"
+                                   disabled="@isUploading" OnChange="UploadPhotosAsync" />
+                        <small class="text-secondary">JPG or PNG, up to 5 MB each, @MaxPhotos photos at most</small>
+                        @if (photoError is not null)
+                        {
+                            <div class="validation-message">@photoError</div>
+                        }
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            @foreach (var url in input.PhotoUrls)
+                            {
+                                <div @key="url" class="position-relative">
+                                    <img src="@url" alt="" width="112" height="80" class="rounded object-fit-cover" />
+                                    <button type="button" class="btn btn-sm btn-light position-absolute top-0 end-0 m-1 px-1 py-0"
+                                            aria-label="Remove this photo" @onclick="() => input.PhotoUrls.Remove(url)">
+                                        <i class="bi bi-x" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="col-12">
                         <span class="form-label d-block">Amenities</span>
                         <div class="d-flex flex-wrap gap-2">
                             @foreach (var amenity in options.Amenities)
@@ -118,7 +142,7 @@
 
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-primary" @onclick="OnCancel">Cancel</button>
-                <button type="submit" class="btn btn-primary" disabled="@isSaving">@(IsNew ? "Create hotel" : "Save changes")</button>
+                <button type="submit" class="btn btn-primary" disabled="@(isSaving || isUploading)">@(IsNew ? "Create hotel" : "Save changes")</button>
             </div>
         </EditForm>
     </div>
@@ -126,6 +150,7 @@
 <div class="modal-backdrop show"></div>
 
 @code {
+    private const int MaxPhotos = 5;
     private static readonly string[] SuggestedCities = ["Douala", "Yaoundé", "Kribi", "Limbé", "Bafoussam"];
 
     /// <summary>The hotel to edit. Empty to create a new one.</summary>
@@ -143,6 +168,8 @@
     private HotelFormOptions options = new([], []);
     private string? error;
     private bool isSaving;
+    private bool isUploading;
+    private string? photoError;
 
     protected override async Task OnInitializedAsync()
     {
@@ -176,6 +203,30 @@
         {
             input.AmenityIds.Add(amenityId);
         }
+    }
+
+    private async Task UploadPhotosAsync(InputFileChangeEventArgs e)
+    {
+        photoError = null;
+        if (input.PhotoUrls.Count + e.FileCount > MaxPhotos)
+        {
+            photoError = $"A hotel can have {MaxPhotos} photos at most.";
+            return;
+        }
+
+        isUploading = true;
+        foreach (var file in e.GetMultipleFiles(MaxPhotos))
+        {
+            var problem = PhotoStorage.Check(file);
+            if (problem is not null)
+            {
+                photoError = problem;
+                continue;
+            }
+
+            input.PhotoUrls.Add(await Photos.SaveAsync(file));
+        }
+        isUploading = false;
     }
 
     private async Task SaveAsync()

@@ -38,4 +38,6 @@ public class HotelInput
     public bool IsActive { get; set; } = true;
 
     public List<int> AmenityIds { get; set; } = [];
+
+    public List<string> PhotoUrls { get; set; } = [];
 }
