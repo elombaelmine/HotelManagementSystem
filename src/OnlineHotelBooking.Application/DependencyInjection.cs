@@ -14,6 +14,7 @@ public static class DependencyInjection
         // services.AddScoped<IPricingService, PricingService>();
         // services.AddScoped<ICancellationPolicy, CancellationPolicy>();
         services.AddScoped<IHotelAdminService, HotelAdminService>();
+        services.AddScoped<IStaffService, StaffService>();
         return services;
     }
 }

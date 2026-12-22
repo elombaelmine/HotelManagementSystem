@@ -38,6 +38,9 @@ public sealed class TestDatabase : IDisposable
     public IDbContextFactory<ApplicationDbContext> Factory =>
         _provider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
 
+    /// <summary>For services that need UserManager.</summary>
+    public IServiceScopeFactory ScopeFactory => _provider.GetRequiredService<IServiceScopeFactory>();
+
     public ApplicationDbContext CreateContext() => Factory.CreateDbContext();
 
     /// <summary>Adds the same roles, accounts and hotels as the real application.</summary>
