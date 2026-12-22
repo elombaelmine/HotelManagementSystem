@@ -5,9 +5,56 @@
 
 <h1 class="h3 mb-4">Hotels</h1>
 
-@if (hotels is null)
+<div class="card mb-3">
+    <div class="card-body row g-3">
+        <div class="col-md-6 col-xl-5">
+            <label for="search" class="form-label">Search hotels</label>
+            <input id="search" type="search" class="form-control" placeholder="Hotel or manager name, then Enter"
+                   @bind="query.Search" @bind:after="ApplyFiltersAsync" />
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <label for="city" class="form-label">City</label>
+            <select id="city" class="form-select" @bind="query.City" @bind:after="ApplyFiltersAsync">
+                <option value="">All cities</option>
+                @foreach (var city in cities)
+                {
+                    <option value="@city">@city</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-6 col-xl-2">
+            <label for="status" class="form-label">Status</label>
+            <select id="status" class="form-select" @bind="query.Status" @bind:after="ApplyFiltersAsync">
+                <option value="">All statuses</option>
+                <option value="@HotelStatus.Active">Active</option>
+                <option value="@HotelStatus.Suspended">Suspended</option>
+            </select>
+        </div>
+        <div class="col-md-6 col-xl-2">
+            <label for="sort" class="form-label">Sort by</label>
+            <select id="sort" class="form-select" @bind="query.Sort" @bind:after="ApplyFiltersAsync">
+                <option value="@HotelSort.Name">Name (A–Z)</option>
+                <option value="@HotelSort.Rooms">Most rooms</option>
+                <option value="@HotelSort.Stars">Most stars</option>
+            </select>
+        </div>
+    </div>
+</div>
+
+<p class="text-secondary">
+    <i class="bi bi-info-circle text-primary" aria-hidden="true"></i>
+    Suspended hotels are hidden from search on the public site.
+</p>
+
+@if (result is null)
 {
     <p class="text-secondary">Loading hotels...</p>
+}
+else if (result.TotalCount == 0)
+{
+    <div class="card">
+        <p class="card-body text-secondary mb-0">No hotel matches these filters.</p>
+    </div>
 }
 else
 {
@@ -25,7 +72,7 @@ else
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var hotel in hotels)
+                    @foreach (var hotel in result.Items)
                     {
                         <tr @key="hotel.Id">
                             <td class="ps-4 fw-semibold">@hotel.Name</td>
@@ -45,13 +92,36 @@ else
             </table>
         </div>
     </div>
+
+    <p class="text-secondary mt-3 mb-0">Showing @result.Items.Count of @result.TotalCount hotels</p>
+    <Pager Page="result.Page" TotalPages="result.TotalPages" PageChanged="GoToPageAsync" />
 }
 
 @code {
-    private IReadOnlyList<HotelListItem>? hotels;
+    private readonly HotelListQuery query = new();
+    private IReadOnlyList<string> cities = [];
+    private PagedResult<HotelListItem>? result;
 
     protected override async Task OnInitializedAsync()
     {
-        hotels = await HotelAdmin.GetHotelsAsync();
+        cities = await HotelAdmin.GetCitiesAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        result = await HotelAdmin.GetHotelsAsync(query);
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        query.Page = 1;
+        await LoadAsync();
+    }
+
+    private async Task GoToPageAsync(int page)
+    {
+        query.Page = page;
+        await LoadAsync();
     }
 }

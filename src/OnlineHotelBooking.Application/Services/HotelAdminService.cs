@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using OnlineHotelBooking.Application.Common;
 using OnlineHotelBooking.Application.Interfaces;
 using OnlineHotelBooking.Infrastructure.Data;
 
@@ -6,12 +7,46 @@ namespace OnlineHotelBooking.Application.Services;
 
 public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) : IHotelAdminService
 {
-    public async Task<IReadOnlyList<HotelListItem>> GetHotelsAsync()
+    public async Task<PagedResult<HotelListItem>> GetHotelsAsync(HotelListQuery query)
     {
         await using var db = await factory.CreateDbContextAsync();
 
-        return await db.Hotels
-            .OrderBy(h => h.Name)
+        var hotels = db.Hotels.AsQueryable();
+
+        // 1. Filter
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim();
+            hotels = hotels.Where(h =>
+                h.Name.Contains(search) ||
+                (h.Manager != null && (h.Manager.FirstName + " " + h.Manager.LastName).Contains(search)));
+        }
+
+        if (!string.IsNullOrEmpty(query.City))
+        {
+            hotels = hotels.Where(h => h.City == query.City);
+        }
+
+        if (query.Status is not null)
+        {
+            hotels = hotels.Where(h => h.Status == query.Status);
+        }
+
+        // 2. Count, before cutting the list into pages
+        var totalCount = await hotels.CountAsync();
+
+        // 3. Sort
+        hotels = query.Sort switch
+        {
+            HotelSort.Rooms => hotels.OrderByDescending(h => h.Rooms.Count).ThenBy(h => h.Name),
+            HotelSort.Stars => hotels.OrderByDescending(h => h.Stars).ThenBy(h => h.Name),
+            _ => hotels.OrderBy(h => h.Name)
+        };
+
+        // 4. Take one page
+        var items = await hotels
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
             .Select(h => new HotelListItem(
                 h.Id,
                 h.Name,
@@ -20,6 +55,19 @@ public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) 
                 h.Manager == null ? null : h.Manager.FirstName + " " + h.Manager.LastName,
                 h.Rooms.Count,
                 h.Status))
+            .ToListAsync();
+
+        return new PagedResult<HotelListItem>(items, totalCount, query.Page, query.PageSize);
+    }
+
+    public async Task<IReadOnlyList<string>> GetCitiesAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+
+        return await db.Hotels
+            .Select(h => h.City)
+            .Distinct()
+            .OrderBy(city => city)
             .ToListAsync();
     }
 }
