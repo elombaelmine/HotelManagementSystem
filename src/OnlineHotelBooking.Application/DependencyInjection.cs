@@ -1,3 +1,5 @@
+using OnlineHotelBooking.Application.Interfaces;
+using OnlineHotelBooking.Application.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace OnlineHotelBooking.Application;
@@ -11,7 +13,7 @@ public static class DependencyInjection
         // services.AddScoped<IAvailabilityService, AvailabilityService>();
         // services.AddScoped<IPricingService, PricingService>();
         // services.AddScoped<ICancellationPolicy, CancellationPolicy>();
-
+        services.AddScoped<IHotelAdminService, HotelAdminService>();
         return services;
     }
 }

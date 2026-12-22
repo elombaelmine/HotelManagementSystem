@@ -1,12 +1,14 @@
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using OnlineHotelBooking.Application;
 using OnlineHotelBooking.Domain.Entities;
 using OnlineHotelBooking.Infrastructure;
 using OnlineHotelBooking.Infrastructure.Data;
 using OnlineHotelBooking.Web.Components;
 using OnlineHotelBooking.Web.Security;
+using OnlineHotelBooking.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,6 +20,7 @@ builder.Services.AddApplication();
 
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<AuthenticationStateProvider, RevalidatingUserStateProvider>();
+builder.Services.AddScoped<PhotoStorage>();
 
 var app = builder.Build();
 
@@ -39,6 +42,15 @@ else
 
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
+
+// Shows the uploaded photos at /uploads.
+var uploadsFolder = PhotoStorage.GetFolder(app.Environment);
+Directory.CreateDirectory(uploadsFolder);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsFolder),
+    RequestPath = "/uploads"
+});
 
 app.UseAuthentication();
 app.UseAuthorization();
