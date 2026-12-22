@@ -1,0 +1,31 @@
+@inherits LayoutComponentBase
+
+<header class="public-header">
+    <nav class="container d-flex flex-wrap align-items-center gap-3 py-3" aria-label="Main">
+        <Brand />
+        <div class="d-flex flex-wrap gap-1 me-auto ms-lg-4">
+            <NavLink class="public-link" href="/" Match="NavLinkMatch.All">Home</NavLink>
+            <NavLink class="public-link" href="/hotels">Hotels</NavLink>
+        </div>
+        <AuthorizeView>
+            <Authorized>
+                <a class="btn btn-outline-primary" href="@RoleHome.For(context.User)">My dashboard</a>
+                <LogoutButton Class="btn btn-link" />
+            </Authorized>
+            <NotAuthorized>
+                <a class="btn btn-outline-primary" href="/login">Log in</a>
+                <a class="btn btn-primary" href="/signup">Sign up</a>
+            </NotAuthorized>
+        </AuthorizeView>
+    </nav>
+</header>
+
+<main class="container py-4 py-lg-5 public-main">
+    @Body
+</main>
+
+<footer class="public-footer">
+    <div class="container py-4">StayEase, the hotel group's own booking platform</div>
+</footer>
+
+<UnhandledErrorBar />

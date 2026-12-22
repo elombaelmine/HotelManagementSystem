@@ -1,0 +1,11 @@
+@page "/hotels/{HotelId:int}/room-types/{RoomTypeId:int}"
+
+<ScreenPlaceholder Title="Room details"
+                   Goal="Capacity, beds, equipment and price of one room type."
+                   Requirements="FR-16"
+                   Screen="4" />
+
+@code {
+    [Parameter] public int HotelId { get; set; }
+    [Parameter] public int RoomTypeId { get; set; }
+}

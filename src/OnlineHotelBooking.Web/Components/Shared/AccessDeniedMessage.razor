@@ -1,0 +1,8 @@
+<section class="message-page">
+    <i class="bi bi-lock" aria-hidden="true"></i>
+    <h1>Access denied</h1>
+    <p>You don't have permission to view this page.</p>
+    <AuthorizeView>
+        <a class="btn btn-primary" href="@RoleHome.For(context.User)">Back to my dashboard</a>
+    </AuthorizeView>
+</section>

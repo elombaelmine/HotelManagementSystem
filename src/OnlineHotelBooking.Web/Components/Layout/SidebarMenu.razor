@@ -1,0 +1,70 @@
+@* The menu of each role. Hiding a link is not security: the pages are protected in each folder's _Imports.razor. *@
+
+<nav class="sidebar-menu" aria-label="Dashboard">
+    <AuthorizeView>
+        <p class="sidebar-user">@context.User.Identity?.Name</p>
+
+        @foreach (var item in ItemsFor(context.User))
+        {
+            <NavLink @key="item.Href" class="sidebar-link" href="@item.Href"
+                     Match="@(item.IsHome ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+                <i class="bi bi-@item.Icon" aria-hidden="true"></i> @item.Label
+            </NavLink>
+        }
+
+        <LogoutButton Class="sidebar-link" />
+    </AuthorizeView>
+</nav>
+
+@code {
+    private record MenuItem(string Label, string Href, string Icon, bool IsHome = false);
+
+    private static readonly MenuItem[] AdminItems =
+    [
+        new("Dashboard", "/admin", "speedometer2", IsHome: true),
+        new("Hotels", "/admin/hotels", "building"),
+        new("Staff accounts", "/admin/staff", "people"),
+        new("Reports", "/admin/reports", "bar-chart"),
+        new("Audit logs", "/admin/audit-logs", "journal-text"),
+        new("Settings", "/admin/settings", "gear")
+    ];
+
+    private static readonly MenuItem[] ManagerItems =
+    [
+        new("Dashboard", "/manager", "speedometer2", IsHome: true),
+        new("My hotel", "/manager/hotel", "building"),
+        new("Room types", "/manager/room-types", "grid"),
+        new("Rooms", "/manager/rooms", "door-closed"),
+        new("Seasonal prices", "/manager/seasonal-prices", "calendar-range"),
+        new("Extra services", "/manager/services", "cup-hot"),
+        new("Reservations", "/manager/reservations", "calendar-check"),
+        new("Reviews", "/manager/reviews", "star"),
+        new("Reports", "/manager/reports", "bar-chart")
+    ];
+
+    private static readonly MenuItem[] ReceptionItems =
+    [
+        new("Arrivals & departures", "/reception", "speedometer2", IsHome: true),
+        new("Check-in / check-out", "/reception/check-in-out", "key"),
+        new("Walk-in booking", "/reception/walk-in", "person-plus"),
+        new("Room status", "/reception/room-status", "door-open"),
+        new("Extra services", "/reception/services", "cup-hot")
+    ];
+
+    private static readonly MenuItem[] CustomerItems =
+    [
+        new("Dashboard", "/customer", "speedometer2", IsHome: true),
+        new("Search hotels", "/hotels", "search"),
+        new("My bookings", "/customer/bookings", "calendar-check"),
+        new("Payments & invoices", "/customer/payments", "receipt"),
+        new("Profile", "/customer/profile", "person")
+    ];
+
+    private static MenuItem[] ItemsFor(System.Security.Claims.ClaimsPrincipal user)
+    {
+        if (user.IsInRole(Roles.Administrator)) return AdminItems;
+        if (user.IsInRole(Roles.HotelManager)) return ManagerItems;
+        if (user.IsInRole(Roles.Receptionist)) return ReceptionItems;
+        return user.IsInRole(Roles.Customer) ? CustomerItems : [];
+    }
+}

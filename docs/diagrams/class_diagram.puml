@@ -1,0 +1,285 @@
+@startuml HotelBookingClassDiagram
+title Online Hotel Booking System - Class Diagram
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam defaultFontName Arial
+hide empty members
+hide circle
+package "Users & Identity" {
+  class IdentityUser <<ASP.NET Core Identity>> {
+    + Id: string
+    + UserName: string
+    + Email: string
+    + PhoneNumber: string
+    + PasswordHash: string
+  }
+  class ApplicationUser {
+    + FirstName: string
+    + LastName: string
+    + Status: UserStatus
+    + CreatedAt: DateTime
+    --
+    + UpdateProfile(): void
+    + ChangePassword(): void
+    + Logout(): void
+  }
+  class Administrator {
+    --
+    + ManageUsers(): void
+    + ManageHotels(): void
+    + ManageSystem(): void
+  }
+  class HotelManager {
+    + EmployeeId: string
+    --
+    + ManageRooms(): void
+    + ManagePrices(): void
+    + ManageHotelServices(): void
+    + ViewHotelReports(): void
+  }
+  class Receptionist {
+    + EmployeeId: string
+    + HotelId: int
+    --
+    + CheckInGuest(): void
+    + CheckOutGuest(): void
+    + ManageReservations(): void
+    + UpdateRoomStatus(): void
+  }
+  class Customer {
+    --
+    + MakeReservation(): void
+    + ViewReservations(): void
+    + SubmitReview(): void
+  }
+  class AuditLog {
+    + Id: int
+    + UserId: string
+    + Action: string
+    + EntityName: string
+    + EntityId: string
+    + Timestamp: DateTime
+    --
+    + RecordActivity(): void
+  }
+  class PlatformSetting {
+    + Id: int
+    + TaxRate: decimal
+    + FreeCancellationHours: int
+    + CancelFeeRate: decimal
+  }
+}
+package "Hotel Catalogue" {
+  class Hotel {
+    + Id: int
+    + ManagerId: string?
+    + Name: string
+    + Description: string
+    + Address: string
+    + City: string
+    + Country: string
+    + PhoneNumber: string
+    + Email: string
+    + Stars: int
+    + PhotoUrls: List<string>
+    + Status: HotelStatus
+    --
+    + CreateHotel(): void
+    + UpdateHotel(): void
+    + Activate(): void
+    + Suspend(): void
+  }
+  class Amenity {
+    + Id: int
+    + Name: string
+    + Description: string
+  }
+  class HotelAmenity <<join table>> {
+    + HotelId: int
+    + AmenityId: int
+  }
+  class HotelService {
+    + Id: int
+    + HotelId: int
+    + Name: string
+    + Description: string
+    + UnitPrice: decimal
+    + IsActive: bool
+    --
+    + AddService(): void
+    + UpdateService(): void
+    + RemoveService(): void
+  }
+  class RoomType {
+    + Id: int
+    + HotelId: int
+    + Name: string
+    + Description: string
+    + Capacity: int
+    + BedType: string
+    + Equipment: string
+    + BasePrice: decimal
+    --
+    + UpdateRoomType(): void
+  }
+  class SeasonalPrice {
+    + Id: int
+    + RoomTypeId: int
+    + StartDate: DateTime
+    + EndDate: DateTime
+    + Price: decimal
+    + WeekendPrice: decimal?
+    --
+    + CalculatePrice(): decimal
+  }
+  class Room {
+    + Id: int
+    + HotelId: int
+    + RoomTypeId: int
+    + RoomNumber: string
+    + Floor: int
+    + Status: RoomStatus
+    --
+    + UpdateStatus(): void
+    + MarkOutOfService(): void
+  }
+}
+package "Booking & Billing" {
+  class Reservation {
+    + Id: int
+    + Reference: string
+    + CustomerId: string
+    + BookingDate: DateTime
+    + CheckInDate: DateTime
+    + CheckOutDate: DateTime
+    + Adults: int
+    + Children: int
+    + TotalAmount: decimal
+    + Status: ReservationStatus
+    --
+    + CreateReservation(): void
+    + ConfirmReservation(): void
+    + CancelReservation(): void
+    + CheckIn(): void
+    + CheckOut(): void
+  }
+  class ReservationRoom {
+    + Id: int
+    + ReservationId: int
+    + RoomId: int
+    + RatePerNight: decimal
+    --
+    + AssignRoom(): void
+  }
+  class ServiceConsumption {
+    + Id: int
+    + ReservationId: int
+    + HotelServiceId: int
+    + Quantity: int
+    + TotalPrice: decimal
+    + ConsumptionDate: DateTime
+    --
+    + RecordConsumption(): void
+    + CalculateTotal(): decimal
+  }
+  class Payment {
+    + Id: int
+    + ReservationId: int
+    + Amount: decimal
+    + PaymentDate: DateTime
+    + Method: PaymentMethod
+    + Status: PaymentStatus
+    + TransactionReference: string
+    --
+    + ProcessPayment(): void
+    + RefundPayment(): void
+  }
+  class Invoice {
+    + Id: int
+    + ReservationId: int
+    + InvoiceNumber: string
+    + IssueDate: DateTime
+    + TotalAmount: decimal
+    --
+    + GenerateInvoice(): void
+    + DownloadInvoice(): void
+  }
+  class Review {
+    + Id: int
+    + CustomerId: string
+    + HotelId: int
+    + ReservationId: int
+    + Rating: int
+    + Comment: string
+    + ReviewDate: DateTime
+    --
+    + SubmitReview(): void
+    + UpdateReview(): void
+    + DeleteReview(): void
+  }
+}
+package "Enumerations" {
+  enum UserStatus <<enumeration>> {
+    Active
+    Locked
+    Disabled
+  }
+  enum HotelStatus <<enumeration>> {
+    Active
+    Inactive
+    Suspended
+  }
+  enum RoomStatus <<enumeration>> {
+    Available
+    Occupied
+    Cleaning
+    OutOfService
+  }
+  enum ReservationStatus <<enumeration>> {
+    Pending
+    Confirmed
+    CheckedIn
+    CheckedOut
+    Cancelled
+  }
+  enum PaymentStatus <<enumeration>> {
+    Pending
+    Successful
+    Failed
+    Refunded
+  }
+  enum PaymentMethod <<enumeration>> {
+    Cash
+    CreditCard
+    MobileMoney
+    BankTransfer
+  }
+}
+IdentityUser <|-- ApplicationUser
+ApplicationUser <|-- Administrator
+ApplicationUser <|-- HotelManager
+ApplicationUser <|-- Receptionist
+ApplicationUser <|-- Customer
+ApplicationUser "1" -- "0..*" AuditLog : performs >
+HotelManager "0..1" -- "0..*" Hotel : manages >
+Receptionist "0..*" -- "1" Hotel : assigned to >
+Hotel "1" *-- "0..*" RoomType
+Hotel "1" *-- "0..*" Room
+Hotel "1" *-- "0..*" HotelService
+Hotel "1" -- "0..*" HotelAmenity
+Amenity "1" -- "0..*" HotelAmenity
+Hotel "1" -- "0..*" Review
+RoomType "1" -- "0..*" Room : classifies >
+RoomType "1" *-- "0..*" SeasonalPrice
+Customer "1" -- "0..*" Reservation : makes >
+Customer "1" -- "0..*" Review : writes >
+Reservation "1" *-- "1..*" ReservationRoom
+Room "1" -- "0..*" ReservationRoom : booked in >
+Reservation "1" -- "0..*" ServiceConsumption
+HotelService "1" -- "0..*" ServiceConsumption
+Reservation "1" -- "0..*" Payment : paid by >
+Reservation "1" -- "0..1" Invoice : billed by >
+Reservation "1" -- "0..1" Review : reviewed in >
+@enduml

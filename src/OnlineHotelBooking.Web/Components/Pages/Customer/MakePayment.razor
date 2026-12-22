@@ -1,0 +1,10 @@
+@page "/customer/bookings/{ReservationId:int}/pay"
+
+<ScreenPlaceholder Title="Payment"
+                   Goal="Simulated card form, for a deposit or the full amount."
+                   Requirements="FR-21, NFR-10"
+                   Screen="9" />
+
+@code {
+    [Parameter] public int ReservationId { get; set; }
+}

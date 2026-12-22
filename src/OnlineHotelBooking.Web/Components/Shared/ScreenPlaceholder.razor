@@ -1,0 +1,20 @@
+@* Stands in for a screen that is not built yet. Replace it with the real page content. *@
+
+<PageTitle>@Title - StayEase</PageTitle>
+
+<h1 class="h3 mb-4">@Title</h1>
+
+<div class="card">
+    <div class="card-body p-4">
+        <span class="badge badge-status badge-warning mb-3">To build</span>
+        <p class="mb-2">@Goal</p>
+        <p class="text-secondary mb-0">SRS: @Requirements · Screen prompt: @Screen</p>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Goal { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Requirements { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Screen { get; set; } = string.Empty;
+}

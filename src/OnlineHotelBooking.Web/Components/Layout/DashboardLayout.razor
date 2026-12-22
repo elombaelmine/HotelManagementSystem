@@ -1,0 +1,18 @@
+@inherits LayoutComponentBase
+
+<div class="dashboard">
+    <aside class="sidebar">
+        <input type="checkbox" id="sidebar-toggle" class="sidebar-toggle" aria-label="Show or hide the menu" />
+        <div class="sidebar-top">
+            <Brand OnDark="true" />
+            <label for="sidebar-toggle" class="sidebar-burger"><i class="bi bi-list"></i></label>
+        </div>
+        <SidebarMenu />
+    </aside>
+
+    <main class="dashboard-main">
+        @Body
+    </main>
+</div>
+
+<UnhandledErrorBar />

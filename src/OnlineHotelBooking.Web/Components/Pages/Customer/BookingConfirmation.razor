@@ -1,0 +1,10 @@
+@page "/customer/bookings/{ReservationId:int}/confirmation"
+
+<ScreenPlaceholder Title="Booking confirmation"
+                   Goal="Printable confirmation with the unique reference."
+                   Requirements="FR-20"
+                   Screen="10" />
+
+@code {
+    [Parameter] public int ReservationId { get; set; }
+}

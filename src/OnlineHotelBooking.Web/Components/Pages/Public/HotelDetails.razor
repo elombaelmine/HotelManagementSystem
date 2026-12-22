@@ -1,0 +1,10 @@
+@page "/hotels/{HotelId:int}"
+
+<ScreenPlaceholder Title="Hotel details"
+                   Goal="Photos, description, amenities, reviews and available rooms of one hotel."
+                   Requirements="FR-16"
+                   Screen="3" />
+
+@code {
+    [Parameter] public int HotelId { get; set; }
+}

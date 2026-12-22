@@ -1,0 +1,10 @@
+@page "/customer/bookings/{ReservationId:int}/modify"
+
+<ScreenPlaceholder Title="Modify reservation"
+                   Goal="Change dates or guests, after checking availability and price again."
+                   Requirements="FR-19"
+                   Screen="12" />
+
+@code {
+    [Parameter] public int ReservationId { get; set; }
+}

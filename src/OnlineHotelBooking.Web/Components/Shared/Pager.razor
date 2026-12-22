@@ -1,0 +1,18 @@
+@* Page buttons for a list: <Pager Page="result.Page" TotalPages="result.TotalPages" PageChanged="LoadPageAsync" /> *@
+
+@if (TotalPages > 1)
+{
+    <nav class="d-flex align-items-center gap-3 mt-3" aria-label="Pages">
+        <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(Page <= 1)"
+                @onclick="() => PageChanged.InvokeAsync(Page - 1)">Previous</button>
+        <span class="text-secondary">Page @Page of @TotalPages</span>
+        <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(Page >= TotalPages)"
+                @onclick="() => PageChanged.InvokeAsync(Page + 1)">Next</button>
+    </nav>
+}
+
+@code {
+    [Parameter, EditorRequired] public int Page { get; set; }
+    [Parameter, EditorRequired] public int TotalPages { get; set; }
+    [Parameter] public EventCallback<int> PageChanged { get; set; }
+}

@@ -1,0 +1,8 @@
+<form method="post" action="/logout">
+    <AntiforgeryToken />
+    <button type="submit" class="@Class"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Log out</button>
+</form>
+
+@code {
+    [Parameter] public string Class { get; set; } = "btn btn-outline-primary";
+}

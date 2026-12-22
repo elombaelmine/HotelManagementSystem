@@ -1,0 +1,27 @@
+@* The same colour for the same status on every screen: <StatusBadge Value="reservation.Status" /> *@
+
+<span class="badge badge-status @Color">@Label</span>
+
+@code {
+    [Parameter, EditorRequired] public Enum Value { get; set; } = default!;
+
+    private string Color => Value switch
+    {
+        ReservationStatus.Confirmed or RoomStatus.Available or PaymentStatus.Successful
+            or HotelStatus.Active or UserStatus.Active => "badge-success",
+        ReservationStatus.Pending or RoomStatus.Cleaning or PaymentStatus.Pending
+            or UserStatus.Locked => "badge-warning",
+        ReservationStatus.Cancelled or RoomStatus.OutOfService or PaymentStatus.Failed
+            or HotelStatus.Suspended or UserStatus.Disabled => "badge-danger",
+        ReservationStatus.CheckedIn or RoomStatus.Occupied => "badge-info",
+        _ => "badge-neutral"
+    };
+
+    private string Label => Value switch
+    {
+        ReservationStatus.CheckedIn => "Checked-in",
+        ReservationStatus.CheckedOut => "Checked-out",
+        RoomStatus.OutOfService => "Out of service",
+        _ => Value.ToString()
+    };
+}

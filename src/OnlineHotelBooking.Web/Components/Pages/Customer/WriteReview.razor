@@ -1,0 +1,10 @@
+@page "/customer/bookings/{ReservationId:int}/review"
+
+<ScreenPlaceholder Title="Write a review"
+                   Goal="Rate a completed stay and leave a comment."
+                   Requirements="FR-28"
+                   Screen="14" />
+
+@code {
+    [Parameter] public int ReservationId { get; set; }
+}

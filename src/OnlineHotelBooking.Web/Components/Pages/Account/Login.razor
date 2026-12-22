@@ -1,0 +1,106 @@
+@page "/login"
+@using Microsoft.AspNetCore.Identity
+@using OnlineHotelBooking.Domain.Entities
+@attribute [ExcludeFromInteractiveRouting]
+@inject SignInManager<ApplicationUser> SignInManager
+@inject UserManager<ApplicationUser> UserManager
+@inject NavigationManager Navigation
+@inject ILogger<Login> Logger
+
+<PageTitle>Log in - StayEase</PageTitle>
+
+<div class="auth-card card">
+    <div class="auth-side">
+        <h2>Welcome back</h2>
+        <p>Log in to manage your stays or your hotel.</p>
+    </div>
+    <div class="auth-form">
+        <h1 class="h3 mb-4">Log in</h1>
+
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@_error</div>
+        }
+
+        <EditForm Model="Input" method="post" OnValidSubmit="LogInAsync" FormName="login">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label class="form-label" for="email">Email</label>
+                <InputText id="email" type="email" class="form-control" autocomplete="username" @bind-Value="Input.Email" />
+                <ValidationMessage For="() => Input.Email" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" for="password">Password</label>
+                <InputText id="password" type="password" class="form-control" autocomplete="current-password" @bind-Value="Input.Password" />
+                <ValidationMessage For="() => Input.Password" />
+            </div>
+
+            <div class="form-check mb-4">
+                <InputCheckbox id="remember" class="form-check-input" @bind-Value="Input.RememberMe" />
+                <label class="form-check-label" for="remember">Remember me</label>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100">Log in</button>
+        </EditForm>
+
+        <p class="mt-4 mb-0 text-center">New here? <a href="/signup">Create an account</a></p>
+    </div>
+</div>
+
+@code {
+    private string? _error;
+
+    [SupplyParameterFromForm]
+    private LoginInput Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task LogInAsync()
+    {
+        var result = await SignInManager.PasswordSignInAsync(
+            Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: true);
+
+        if (result.Succeeded)
+        {
+            Navigation.NavigateTo(await GetDestinationAsync());
+            return;
+        }
+
+        Logger.LogWarning("Failed login attempt ({Result})", result);
+        _error = result switch
+        {
+            { IsLockedOut: true } => "Too many failed attempts. Please try again in a few minutes.",
+            { IsNotAllowed: true } => "This account is not active. Please contact the administrator.",
+            _ => "Invalid email or password."
+        };
+    }
+
+    private async Task<string> GetDestinationAsync()
+    {
+        // Only follow links inside this site. "//evil.com" also starts with a slash.
+        if (ReturnUrl is ['/', not ('/' or '\\'), ..])
+        {
+            return ReturnUrl;
+        }
+
+        var user = await UserManager.FindByNameAsync(Input.Email);
+        return user is null ? "/" : RoleHome.For(await UserManager.GetRolesAsync(user));
+    }
+
+    private sealed class LoginInput
+    {
+        [Required(ErrorMessage = "Enter your email.")]
+        [EmailAddress(ErrorMessage = "Enter a valid email, such as name@example.com.")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Enter your password.")]
+        public string Password { get; set; } = string.Empty;
+
+        public bool RememberMe { get; set; }
+    }
+}
