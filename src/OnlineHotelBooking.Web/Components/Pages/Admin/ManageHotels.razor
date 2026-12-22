@@ -1,6 +1,57 @@
 @page "/admin/hotels"
+@inject IHotelAdminService HotelAdmin
 
-<ScreenPlaceholder Title="Hotels"
-                   Goal="List, create, edit, activate and suspend hotels."
-                   Requirements="FR-07, FR-11, FR-30"
-                   Screen="30, 30a" />
+<PageTitle>Hotels - StayEase</PageTitle>
+
+<h1 class="h3 mb-4">Hotels</h1>
+
+@if (hotels is null)
+{
+    <p class="text-secondary">Loading hotels...</p>
+}
+else
+{
+    <div class="card overflow-hidden">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4">Hotel</th>
+                        <th>City</th>
+                        <th>Stars</th>
+                        <th>Manager assigned</th>
+                        <th class="text-end">Rooms</th>
+                        <th class="px-4">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var hotel in hotels)
+                    {
+                        <tr @key="hotel.Id">
+                            <td class="ps-4 fw-semibold">@hotel.Name</td>
+                            <td>@hotel.City</td>
+                            <td class="text-primary text-nowrap" aria-label="@hotel.Stars out of 5 stars">
+                                @for (var star = 1; star <= 5; star++)
+                                {
+                                    <i class="bi @(star <= hotel.Stars ? "bi-star-fill" : "bi-star")" aria-hidden="true"></i>
+                                }
+                            </td>
+                            <td>@(hotel.ManagerName ?? "Not assigned")</td>
+                            <td class="text-end">@hotel.RoomCount</td>
+                            <td class="px-4"><StatusBadge Value="hotel.Status" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<HotelListItem>? hotels;
+
+    protected override async Task OnInitializedAsync()
+    {
+        hotels = await HotelAdmin.GetHotelsAsync();
+    }
+}
