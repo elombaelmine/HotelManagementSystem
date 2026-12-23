@@ -1,10 +1,13 @@
+@page "/booking/confirmation/{ReservationId:int}"
 @page "/customer/bookings/{ReservationId:int}/confirmation"
-
-<ScreenPlaceholder Title="Booking confirmation"
-                   Goal="Printable confirmation with the unique reference."
-                   Requirements="FR-20"
-                   Screen="10" />
-
-@code {
-    [Parameter] public int ReservationId { get; set; }
-}
+@using Microsoft.AspNetCore.Identity
+@using OnlineHotelBooking.Domain.Entities
+@using OnlineHotelBooking.Domain.Enums
+@using OnlineHotelBooking.Infrastructure.CustomerBookings
+@inject CustomerBookingService Bookings
+@inject AuthenticationStateProvider Auth
+@inject UserManager<ApplicationUser> UserManager
+<PageTitle>Booking confirmation | StayEase</PageTitle><section class="stay-page confirmation-page"><header class="stay-nav"><Brand /><a class="btn btn-outline-primary" href="/">⌂ Back to home</a></header><div class="stay-steps"><span>✓ Summary</span><span>✓ Payment</span><b>3　Confirmation</b></div>
+@if(booking is null || booking.Status!=ReservationStatus.Confirmed){<div class="stay-card p-4">A confirmed booking could not be found.</div>}else{var room=booking.Rooms.First();<div class="confirm-hero"><div class="confirm-check">✓</div><h1>Your booking is confirmed!</h1><p>Your reservation voucher is ready.</p><div class="stay-note">BOOKING REFERENCE<br/><strong>@booking.Reference</strong></div></div><article class="stay-card voucher"><span class="text-primary">STAYEASE RESERVATION VOUCHER</span><h2>@room.Room.Hotel.Name</h2><p>@room.Room.Hotel.Address, @room.Room.Hotel.City, @room.Room.Hotel.Country</p><hr/><div class="stay-form-two"><p>Guest name<br/><b>@booking.Customer.FullName</b></p><p>Room type<br/><b>@room.Room.RoomType.Name · @room.Room.RoomType.BedType</b></p><p>Check-in<br/><b>@booking.CheckInDate.ToString("ddd, d MMM yyyy")</b></p><p>Check-out<br/><b>@booking.CheckOutDate.ToString("ddd, d MMM yyyy")</b></p><p>Stay duration & guests<br/><b>@(booking.CheckOutDate-booking.CheckInDate).Days nights · @booking.Adults adults, @booking.Children children</b></p><p>Payment method<br/><b>Simulated card payment</b></p><p>Amount paid<br/><b>@paid.ToString("N0") FCFA</b></p><p>Remaining balance<br/><b>@Math.Max(0, booking.TotalAmount-paid).ToString("N0") FCFA</b></p></div><p class="stay-note">Cancellation policy: free cancellation until 48 hours before arrival.</p></article><div class="confirm-actions"><button class="btn btn-outline-primary" onclick="window.print()">▣ Print confirmation</button><a class="btn btn-primary" href="/customer">Go to my bookings →</a></div>}
+</section>
+@code{[Parameter]public int ReservationId{get;set;}private Reservation? booking;private decimal paid;protected override async Task OnParametersSetAsync(){var s=await Auth.GetAuthenticationStateAsync();var id=UserManager.GetUserId(s.User);if(id is not null){booking=await Bookings.GetReservationAsync(id,ReservationId);if(booking is not null)paid=booking.Payments.Where(x=>x.Status==PaymentStatus.Successful).Sum(x=>x.Amount);}}}

@@ -1,10 +1,15 @@
+@page "/booking/payment/{ReservationId:int}"
 @page "/customer/bookings/{ReservationId:int}/pay"
-
-<ScreenPlaceholder Title="Payment"
-                   Goal="Simulated card form, for a deposit or the full amount."
-                   Requirements="FR-21, NFR-10"
-                   Screen="9" />
-
-@code {
-    [Parameter] public int ReservationId { get; set; }
-}
+@using Microsoft.AspNetCore.Identity
+@using OnlineHotelBooking.Domain.Entities
+@using OnlineHotelBooking.Infrastructure.CustomerBookings
+@inject CustomerBookingService Bookings
+@inject AuthenticationStateProvider Auth
+@inject UserManager<ApplicationUser> UserManager
+@inject NavigationManager Navigation
+<PageTitle>Payment | StayEase</PageTitle><section class="stay-page checkout-page"><header class="stay-nav"><Brand /><a class="btn btn-outline-primary" href="/booking/summary/@ReservationId">← Back to summary</a></header><div class="stay-steps"><span>✓ Summary</span><b>2　Payment</b><span>────────────　3 Confirmation</span></div><div class="stay-note">ⓘ Demo payment: no real money is charged</div>
+@if(booking is null){<div class="stay-card p-4">This booking could not be found.</div>}else{<div class="stay-columns checkout-columns"><div><section class="stay-card"><h1>Choose how you would like to pay</h1><p>Pay a 30% deposit today or settle the full stay now.</p><div class="pay-options"><label><input type="radio" name="pay" @onchange="()=>deposit=true" checked="@deposit"/> Pay deposit (30%)<h2>@depositAmount.ToString("N0") FCFA</h2></label><label><input type="radio" name="pay" @onchange="()=>deposit=false" checked="@(!deposit)"/> Pay in full<h2>@booking.TotalAmount.ToString("N0") FCFA</h2></label></div></section><section class="stay-card mt-4"><h2>Card details</h2><EditForm Model="card" OnValidSubmit="Pay"><DataAnnotationsValidator/><label class="form-label">Cardholder name</label><InputText class="form-control mb-3" @bind-Value="card.Name"/><label class="form-label">Card number</label><InputText class="form-control mb-3" autocomplete="cc-number" inputmode="numeric" @bind-Value="card.Number"/><label class="form-label">Expiry date (MM/YY)</label><InputText class="form-control mb-3" @bind-Value="card.Expiry"/><label class="form-label">CVV</label><InputText class="form-control mb-3" autocomplete="off" type="password" @bind-Value="card.Cvv"/><ValidationSummary/><p>Your card details are not stored.</p><button class="btn btn-primary" disabled="@busy">Pay @amount.ToString("N0") FCFA</button></EditForm>@if(message is not null){<p class="@(success?"text-success":"text-danger") mt-3">@message</p>}</section></div><aside class="stay-card"><h2>@booking.Rooms.First().Room.Hotel.Name</h2><p>@booking.Rooms.First().Room.RoomType.Name · @booking.CheckInDate.ToString("d MMM") – @booking.CheckOutDate.ToString("d MMM yyyy")</p><hr/><p>Total booking <b class="float-end">@booking.TotalAmount.ToString("N0") FCFA</b></p><p>Amount to pay now <b class="float-end">@amount.ToString("N0") FCFA</b></p></aside></div>}</section>
+@code { [Parameter]public int ReservationId{get;set;} private Reservation? booking; private CardForm card=new(); private bool deposit, busy, success; private string? message; private decimal depositAmount=>booking is null?0:Math.Ceiling(booking.TotalAmount*.3m); private decimal amount=>deposit?depositAmount:booking?.TotalAmount??0;
+protected override async Task OnParametersSetAsync(){var s=await Auth.GetAuthenticationStateAsync();var id=UserManager.GetUserId(s.User);if(id is not null)booking=await Bookings.GetReservationAsync(id,ReservationId);}
+private async Task Pay(){busy=true;message=null;try{var s=await Auth.GetAuthenticationStateAsync();var result=await Bookings.PayAsync(UserManager.GetUserId(s.User)!,ReservationId,amount);message=result.Message;success=result.Ok;if(result.Ok)Navigation.NavigateTo($"/booking/confirmation/{ReservationId}");}finally{card.Number="";card.Cvv="";busy=false;}}
+private sealed class CardForm{[System.ComponentModel.DataAnnotations.Required]public string Name{get;set;}="";[System.ComponentModel.DataAnnotations.Required,System.ComponentModel.DataAnnotations.RegularExpression(@"^\d{13,19}$")]public string Number{get;set;}="";[System.ComponentModel.DataAnnotations.Required,System.ComponentModel.DataAnnotations.RegularExpression(@"^(0[1-9]|1[0-2])\s*/\s*\d{2}$")]public string Expiry{get;set;}="";[System.ComponentModel.DataAnnotations.Required,System.ComponentModel.DataAnnotations.RegularExpression(@"^\d{3,4}$")]public string Cvv{get;set;}="";}}

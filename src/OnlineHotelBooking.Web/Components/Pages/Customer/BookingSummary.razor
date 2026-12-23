@@ -1,6 +1,18 @@
-@page "/customer/booking-summary"
-
-<ScreenPlaceholder Title="Booking summary"
-                   Goal="Nights, rate, services, taxes and total before confirming."
-                   Requirements="FR-17, FR-18"
-                   Screen="8" />
+@page "/booking/summary/{ReservationId:int}"
+@page "/customer/bookings/{ReservationId:int}/summary"
+@using Microsoft.AspNetCore.Identity
+@using OnlineHotelBooking.Domain.Entities
+@using OnlineHotelBooking.Infrastructure.CustomerBookings
+@inject CustomerBookingService Bookings
+@inject AuthenticationStateProvider Auth
+@inject UserManager<ApplicationUser> UserManager
+@inject NavigationManager Navigation
+<PageTitle>Booking summary | StayEase</PageTitle>
+<section class="stay-page checkout-page"><header class="stay-nav"><Brand /><a class="btn btn-outline-primary" href="/hotels">← Back to hotel</a></header><div class="stay-steps"><b>1　Summary</b><span>────────────</span><span>2　Payment</span><span>────────────</span><span>3　Confirmation</span></div>
+@if (booking is null) { <div class="stay-card p-4">This booking could not be found.</div> } else { <h1>Review your booking summary</h1><p>Confirm guest information and review your stay total before payment.</p><div class="stay-columns checkout-columns"><div><section class="stay-card"><h2>Guest details</h2><p>We will send booking confirmation and check-in instructions to this contact.</p><EditForm Model="form" OnValidSubmit="Continue"><DataAnnotationsValidator/><label class="form-label">Full name</label><InputText class="form-control mb-3" @bind-Value="form.Name"/><ValidationMessage For="()=>form.Name"/><div class="stay-form-two"><div><label class="form-label">Email address</label><InputText class="form-control" @bind-Value="form.Email"/><ValidationMessage For="()=>form.Email"/></div><div><label class="form-label">Phone number</label><InputText class="form-control" @bind-Value="form.Phone"/></div><div><label class="form-label">Adults</label><InputNumber class="form-control" min="1" @bind-Value="form.Adults"/></div><div><label class="form-label">Children</label><InputNumber class="form-control" min="0" @bind-Value="form.Children"/></div></div><label class="form-label mt-3">Special requests (optional)</label><InputTextArea class="form-control" @bind-Value="form.Requests"/><ValidationSummary/><button class="btn btn-primary mt-3">Continue to payment →</button></EditForm>@if(error is not null){<p class="text-danger mt-2">@error</p>}</section></div><aside class="stay-card"><h2>@booking.Rooms.First().Room.Hotel.Name</h2><p>@booking.Rooms.First().Room.RoomType.Name · @booking.CheckInDate.ToString("d MMM yyyy") – @booking.CheckOutDate.ToString("d MMM yyyy")</p><hr/><p>@nights nights × @rate.ToString("N0") FCFA <b class="float-end">@subtotal.ToString("N0") FCFA</b></p><p>Taxes and fees <b class="float-end">@tax.ToString("N0") FCFA</b></p><h2>Total <span class="float-end">@total.ToString("N0") FCFA</span></h2><p class="stay-note">Free cancellation until 48 hours before arrival.</p></aside></div>}
+</section>
+@code { [Parameter] public int ReservationId {get;set;} private Reservation? booking; private string? error; private GuestForm form=new(); private int nights; private decimal rate,subtotal,tax,total;
+protected override async Task OnParametersSetAsync(){var s=await Auth.GetAuthenticationStateAsync();var id=UserManager.GetUserId(s.User);if(id is null)return;booking=await Bookings.GetReservationAsync(id,ReservationId);if(booking is null)return;form.Name=booking.Customer.FullName;form.Email=booking.Customer.Email??"";form.Phone=booking.Customer.PhoneNumber??"";form.Adults=booking.Adults;form.Children=booking.Children;nights=(booking.CheckOutDate-booking.CheckInDate).Days;rate=booking.Rooms.Sum(x=>x.RatePerNight);subtotal=rate*nights;tax=booking.TotalAmount-subtotal;total=booking.TotalAmount;}
+private async Task Continue(){var s=await Auth.GetAuthenticationStateAsync();var id=UserManager.GetUserId(s.User)!;var result=await Bookings.SaveGuestDetailsAsync(id,ReservationId,form.Adults,form.Children);if(!result.Ok){error=result.Message;return;}Navigation.NavigateTo($"/booking/payment/{ReservationId}");}
+private sealed class GuestForm { [System.ComponentModel.DataAnnotations.Required] public string Name{get;set;}=""; [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.EmailAddress] public string Email{get;set;}=""; public string Phone{get;set;}=""; [System.ComponentModel.DataAnnotations.Range(1,20)] public int Adults{get;set;}=1; [System.ComponentModel.DataAnnotations.Range(0,20)] public int Children{get;set;} public string Requests{get;set;}=""; }
+}

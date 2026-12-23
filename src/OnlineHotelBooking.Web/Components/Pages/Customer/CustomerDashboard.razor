@@ -1,6 +1,32 @@
 @page "/customer"
+@page "/customer/dashboard"
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using OnlineHotelBooking.Domain.Entities
+@using OnlineHotelBooking.Infrastructure.CustomerBookings
+@inject CustomerBookingService Bookings
+@inject AuthenticationStateProvider Auth
+@inject UserManager<ApplicationUser> UserManager
 
-<ScreenPlaceholder Title="My dashboard"
-                   Goal="Next stay, recent bookings and shortcuts."
-                   Requirements="FR-06"
-                   Screen="7" />
+<PageTitle>My dashboard | StayEase</PageTitle>
+<section class="stay-page">
+    <header class="stay-nav"><Brand /><a class="btn btn-primary" href="/hotels">＋ Book a stay</a></header>
+    @if (loading) { <p class="text-secondary py-5">Loading your bookings…</p> }
+    else if (customer is null) { <div class="stay-card p-4">Customer profile could not be loaded.</div> }
+    else {
+        <div class="stay-heading"><div><h1>Hello, @customer.FirstName 👋</h1><p>Here is an overview of your upcoming trips, past stays, and pending reviews.</p></div></div>
+        <div class="stay-stats">
+            <div class="stay-card"><span>Upcoming stays</span><strong>@upcoming</strong></div><div class="stay-card"><span>Completed stays</span><strong>@completed</strong></div>
+            <div class="stay-card"><span>Total spent</span><strong>@spent.ToString("N0") FCFA</strong></div><div class="stay-card"><span>Reviews written</span><strong>@reviews</strong></div>
+        </div>
+        @if (next is not null) { <article class="stay-card stay-next"><div class="stay-photo">🏨</div><div class="stay-next-body"><span class="text-primary fw-semibold">NEXT STAY · @next.Reference</span><h2>@next.Rooms.First().Room.Hotel.Name</h2><p>@next.Rooms.First().Room.Hotel.City · @next.Rooms.First().Room.Hotel.Address</p><div class="stay-summary"><span>Dates<br/><b>@next.CheckInDate: d MMM – @next.CheckOutDate: d MMM yyyy</b></span><span>Room type<br/><b>@next.Rooms.First().Room.RoomType.Name</b></span><span>Total<br/><b>@next.TotalAmount.ToString("N0") FCFA</b></span></div><div class="stay-actions"><a class="btn btn-outline-primary" href="/booking/summary/@next.Id">View booking</a></div></div></article> }
+        <div class="stay-columns"><section class="stay-card p-0"><h2 class="stay-section-title">Recent bookings</h2><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Reference</th><th>Hotel</th><th>Dates</th><th>Status</th><th>Amount</th></tr></thead><tbody>
+        @foreach (var r in reservations.Take(5)) { <tr><td>@r.Reference</td><td>@r.Rooms.First().Room.Hotel.Name</td><td>@r.CheckInDate.ToString("dd MMM") – @r.CheckOutDate.ToString("dd MMM")</td><td>@r.Status</td><td>@r.TotalAmount.ToString("N0") FCFA</td></tr> }
+        </tbody></table></div></section><aside class="stay-card"><h2>Leave a review</h2><p>Reviews are available after a completed stay.</p>@if (reviewable is not null) { <a class="btn btn-primary w-100" href="/customer/bookings/@reviewable.Id/review">Review @reviewable.Rooms.First().Room.Hotel.Name</a> } else { <span class="text-secondary">No completed stay is awaiting a review.</span> }</aside></div>
+    }
+</section>
+@code {
+    private Customer? customer; private List<Reservation> reservations=[]; private Reservation? next; private Reservation? reviewable; private bool loading=true;
+    private int upcoming, completed, reviews; private decimal spent;
+    protected override async Task OnInitializedAsync() { var state=await Auth.GetAuthenticationStateAsync(); var id=UserManager.GetUserId(state.User); if(id is not null) { customer=await Bookings.GetCustomerAsync(id); reservations=await Bookings.GetReservationsAsync(id); var today=DateTime.Today; upcoming=reservations.Count(x=>x.CheckOutDate>=today && x.Status is ReservationStatus.Confirmed or ReservationStatus.Pending); completed=reservations.Count(x=>x.Status==ReservationStatus.CheckedOut); spent=reservations.SelectMany(x=>x.Payments).Where(x=>x.Status==PaymentStatus.Successful).Sum(x=>x.Amount); reviews=reservations.Count(x=>x.Review is not null); next=reservations.Where(x=>x.CheckInDate>=today && x.Status==ReservationStatus.Confirmed).OrderBy(x=>x.CheckInDate).FirstOrDefault(); reviewable=reservations.FirstOrDefault(x=>x.Status==ReservationStatus.CheckedOut && x.Review is null); } loading=false; }
+}
