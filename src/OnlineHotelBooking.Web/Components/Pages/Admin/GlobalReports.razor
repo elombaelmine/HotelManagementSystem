@@ -1,6 +1,200 @@
 @page "/admin/reports"
+@inject IReportService Reports
+@inject NavigationManager Navigation
 
-<ScreenPlaceholder Title="Reports"
-                   Goal="Compare hotels over a period."
-                   Requirements="FR-32"
-                   Screen="30b" />
+<PageTitle>Reports - StayEase</PageTitle>
+
+<div class="d-flex justify-content-between align-items-start mb-4">
+    <div>
+        <h1 class="h3 mb-1">Reports</h1>
+        <p class="text-secondary mb-0">From @Formats.Date(query.From) to @Formats.Date(query.To)</p>
+    </div>
+    <div class="d-flex gap-2 no-print">
+        <button type="button" class="btn btn-outline-primary" onclick="window.print()">
+            <i class="bi bi-printer" aria-hidden="true"></i> Print
+        </button>
+        <a class="btn btn-primary" href="@ExportUrl" download>
+            <i class="bi bi-download" aria-hidden="true"></i> Export CSV
+        </a>
+    </div>
+</div>
+
+<ReportFilters Query="query" Hotels="hotels" OnChanged="LoadAsync" />
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+else if (report is null)
+{
+    <p class="text-secondary">Loading the report...</p>
+}
+else
+{
+    <div class="row row-cols-2 row-cols-md-3 row-cols-xxl-6 g-3 mb-4">
+        <div class="col"><KpiCard Icon="bi-cash-stack" Label="Revenue (FCFA)" Value="@Formats.ShortMoney(report.Revenue)" /></div>
+        <div class="col"><KpiCard Icon="bi-door-open" Label="Occupancy" Value="@Formats.Percent(report.Occupancy)" /></div>
+        <div class="col"><KpiCard Icon="bi-calendar-check" Label="Bookings" Value="@Formats.Number(report.Bookings)" /></div>
+        <div class="col"><KpiCard Icon="bi-x-circle" Label="Cancellation rate" Value="@Formats.Percent(report.CancellationRate)" /></div>
+        <div class="col"><KpiCard Icon="bi-person-plus" Label="New customers" Value="@Formats.Number(report.NewCustomers)" Note="Whole group" /></div>
+        <div class="col"><KpiCard Icon="bi-star" Label="Average rating" Value="@Formats.Rating(report.Rating)" /></div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-xl-6">
+            <section class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5">Revenue by hotel per month</h2>
+                    <p class="text-secondary small">Successful payments, in FCFA</p>
+                    <ColumnChart Labels="months" Series="revenueSeries" Format="Formats.Money" AxisFormat="Formats.ShortMoney" MinStep="1000" />
+                </div>
+            </section>
+        </div>
+        <div class="col-xl-6">
+            <section class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5">Occupancy rate by hotel</h2>
+                    <p class="text-secondary small">Booked nights divided by available nights</p>
+                    <ColumnChart Labels="months" Series="occupancySeries" Format="Formats.Percent" />
+                </div>
+            </section>
+        </div>
+        <div class="col-xl-6">
+            <section class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5">Bookings by city</h2>
+                    <p class="text-secondary small">Reservations made in this period</p>
+                    <BarList Items="bookingsByCity" Format="Formats.Number" />
+                </div>
+            </section>
+        </div>
+        <div class="col-xl-6">
+            <section class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5">Cancellations per hotel</h2>
+                    <p class="text-secondary small">Reservations made in this period, then cancelled</p>
+                    <BarList Items="cancellationsByHotel" Format="Formats.Number" />
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <section class="card overflow-hidden">
+        <div class="card-body pb-2">
+            <h2 class="h5 mb-0">Compare hotels</h2>
+            <small class="text-secondary no-print">Click a column title to sort</small>
+        </div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        @foreach (var column in columns)
+                        {
+                            <th class="px-3 @(column.IsNumber ? "text-end" : "")" aria-sort="@AriaSort(column)">
+                                <button type="button" class="sort-button" @onclick="() => SortBy(column)">
+                                    @column.Title
+                                    @if (column == sortColumn)
+                                    {
+                                        <i class="bi ms-1 @(descending ? "bi-caret-down-fill" : "bi-caret-up-fill")" aria-hidden="true"></i>
+                                    }
+                                </button>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var hotel in SortedHotels)
+                    {
+                        <tr @key="hotel.Id">
+                            @foreach (var column in columns)
+                            {
+                                <td class="px-3 text-nowrap @(column.IsNumber ? "text-end" : "")">@column.Text(hotel)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    /// <summary>One column of the comparison: how to write it, and which value sorts it.</summary>
+    private sealed record Column(string Title, bool IsNumber, Func<HotelReport, string> Text, Func<HotelReport, object?> SortValue);
+
+    private static readonly Column[] columns =
+    [
+        new("Hotel", false, h => h.Name, h => h.Name),
+        new("City", false, h => h.City, h => h.City),
+        new("Rooms", true, h => Formats.Number(h.Rooms), h => h.Rooms),
+        new("Occupancy", true, h => Formats.Percent(h.Occupancy), h => h.Occupancy),
+        new("Revenue", true, h => Formats.Money(h.Revenue), h => h.Revenue),
+        new("Average rate", true, h => Formats.Money(h.AverageRate), h => h.AverageRate),
+        new("Bookings", true, h => Formats.Number(h.Bookings), h => h.Bookings),
+        new("Cancellations", true, h => Formats.Number(h.Cancellations), h => h.Cancellations),
+        new("Rating", true, h => Formats.Rating(h.Rating), h => h.Rating)
+    ];
+
+    private readonly ReportQuery query = ReportFilters.CreateDefaultQuery();
+    private IReadOnlyList<ReportHotel> hotels = [];
+    private GroupReport? report;
+    private string? error;
+
+    private Column sortColumn = columns.Single(c => c.Title == "Revenue");
+    private bool descending = true;
+
+    private List<string> months = [];
+    private List<ChartSeries> revenueSeries = [];
+    private List<ChartSeries> occupancySeries = [];
+    private List<BarList.BarItem> bookingsByCity = [];
+    private List<BarList.BarItem> cancellationsByHotel = [];
+
+    private IEnumerable<HotelReport> SortedHotels => descending
+        ? report!.Hotels.OrderByDescending(sortColumn.SortValue)
+        : report!.Hotels.OrderBy(sortColumn.SortValue);
+
+    // The export uses the same filters as the page.
+    private string ExportUrl => Navigation.GetUriWithQueryParameters("/admin/export/reports", new Dictionary<string, object?>
+    {
+        ["from"] = query.From.ToString("yyyy-MM-dd"),
+        ["to"] = query.To.ToString("yyyy-MM-dd"),
+        ["hotelId"] = query.HotelId,
+        ["city"] = query.City
+    });
+
+    protected override async Task OnInitializedAsync()
+    {
+        hotels = await Reports.GetHotelsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        error = query.GetError();
+        if (error is not null)
+        {
+            return;
+        }
+
+        report = await Reports.GetReportAsync(query);
+
+        months = report.Months.Select(Formats.Month).ToList();
+        revenueSeries = ChartSeries.PerHotel(report, hotels, m => m.Sum(x => x.Revenue));
+        occupancySeries = ChartSeries.PerHotel(report, hotels, HotelReport.OccupancyOf);
+        bookingsByCity = report.Hotels
+            .GroupBy(h => h.City)
+            .Select(city => new BarList.BarItem(city.Key, city.Sum(h => h.Bookings)))
+            .ToList();
+        cancellationsByHotel = report.Hotels.Select(h => new BarList.BarItem(h.Name, h.Cancellations)).ToList();
+    }
+
+    private void SortBy(Column column)
+    {
+        // A second click on the same column turns the order around.
+        descending = column == sortColumn ? !descending : column.IsNumber;
+        sortColumn = column;
+    }
+
+    private string AriaSort(Column column) =>
+        column != sortColumn ? "none" : descending ? "descending" : "ascending";
+}

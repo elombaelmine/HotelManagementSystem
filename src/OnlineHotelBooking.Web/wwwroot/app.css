@@ -23,6 +23,12 @@
     --light-blue: #EAF1FF;
     --grey: #6B7280;
     --border: #E5E7EB;
+    /* Charts: these four stay different for colour-blind people */
+    --chart-1: #1E5EFF;
+    --chart-2: #17A2B8;
+    --chart-3: #7C3AED;
+    --chart-4: #EDA100;
+    --chart-other: #9CA3AF;
     --bs-body-font-family: "Inter", "Segoe UI", system-ui, sans-serif;
     --bs-body-color: #1F2937;
     --bs-primary: var(--blue);
@@ -390,6 +396,166 @@ h1, h2, h3, h4, .h1, .h2, .h3, .h4 {
         }
 }
 
+/* Dashboard and reports */
+.kpi-value {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--navy);
+}
+
+.chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem 1rem;
+    padding: 0;
+    list-style: none;
+    font-size: .875rem;
+}
+
+.chart-key {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: .4rem;
+    border-radius: 3px;
+}
+
+.chart {
+    display: flex;
+    gap: .5rem;
+    height: 260px;
+    padding: .75rem 0 1.75rem;
+    font-size: .75rem;
+    color: var(--grey);
+}
+
+.chart-axis {
+    position: relative;
+    width: 3rem;
+}
+
+    .chart-axis span {
+        position: absolute;
+        right: 0;
+        transform: translateY(50%);
+    }
+
+.chart-area {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.chart-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.chart-groups {
+    position: absolute;
+    inset: 0;
+    display: flex;
+}
+
+.chart-group {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.chart-columns {
+    display: flex;
+    justify-content: center;
+    gap: 2px;
+    height: 100%;
+    padding: 0 12%;
+}
+
+.chart-column {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    flex: 1;
+    max-width: 24px;
+}
+
+    .chart-column > div {
+        width: 100%;
+        border-radius: 4px 4px 0 0;
+    }
+
+    .chart-column:hover > div {
+        opacity: .8;
+    }
+
+    .chart-column:hover::after {
+        content: attr(data-tip);
+        position: absolute;
+        bottom: 100%;
+        left: 50%;
+        z-index: 1;
+        transform: translateX(-50%);
+        padding: .35rem .6rem;
+        border-radius: 6px;
+        background: var(--navy);
+        color: #fff;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+
+/* The tooltips at the two ends stay inside the card */
+.chart-group:first-child .chart-column:hover::after {
+    left: 0;
+    transform: none;
+}
+
+.chart-group:last-child .chart-column:hover::after {
+    left: auto;
+    right: 0;
+    transform: none;
+}
+
+.chart-label {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    margin-top: .35rem;
+    white-space: nowrap;
+}
+
+.bar-list {
+    display: grid;
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.bar-track {
+    height: 10px;
+    margin-top: .35rem;
+    border-radius: 4px;
+    background: var(--light-blue);
+}
+
+    .bar-track > div {
+        height: 100%;
+        border-radius: 0 4px 4px 0;
+        background: var(--chart-1);
+    }
+
+.sort-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-weight: inherit;
+    white-space: nowrap;
+}
+
 /* 403, 404 and error pages */
 .message-page {
     text-align: center;
@@ -421,7 +587,16 @@ h1, h2, h3, h4, .h1, .h2, .h3, .h4 {
     }
 
 @media print {
-    .sidebar, .public-header, .public-footer {
+    .sidebar, .public-header, .public-footer, details {
         display: none;
+    }
+
+    .no-print {
+        display: none !important;
+    }
+
+    /* Browsers leave out background colours when they print. The charts need them. */
+    .chart, .chart-legend, .bar-list {
+        print-color-adjust: exact;
     }
 }

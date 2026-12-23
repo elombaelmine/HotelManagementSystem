@@ -1,0 +1,100 @@
+﻿@* The period, hotel and city of a report. It changes Query, then tells the page to load again. *@
+
+<div class="card mb-4 no-print">
+    <div class="card-body row g-3">
+        <div class="col-sm-6 col-xl">
+            <label for="period" class="form-label">Period</label>
+            <select id="period" class="form-select" @bind="period" @bind:after="PeriodChangedAsync">
+                <option value="month">This month</option>
+                <option value="quarter">Last 3 months</option>
+                <option value="half">Last 6 months</option>
+                <option value="year">This year</option>
+                <option value="custom">Custom</option>
+            </select>
+        </div>
+        @if (period == "custom")
+        {
+            <div class="col-sm-6 col-xl">
+                <label for="from" class="form-label">From</label>
+                <input id="from" type="date" class="form-control" @bind="Query.From" @bind:after="NotifyAsync" />
+            </div>
+            <div class="col-sm-6 col-xl">
+                <label for="to" class="form-label">To</label>
+                <input id="to" type="date" class="form-control" @bind="Query.To" @bind:after="NotifyAsync" />
+            </div>
+        }
+        <div class="col-sm-6 col-xl">
+            <label for="city" class="form-label">City</label>
+            <select id="city" class="form-select" @bind="Query.City" @bind:after="CityChangedAsync">
+                <option value="">All cities</option>
+                @foreach (var city in Hotels.Select(h => h.City).Distinct().Order())
+                {
+                    <option value="@city">@city</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <label for="hotel" class="form-label">Hotel</label>
+            <select id="hotel" class="form-select" @bind="Query.HotelId" @bind:after="NotifyAsync">
+                <option value="">All hotels</option>
+                @foreach (var hotel in HotelsOfCity)
+                {
+                    <option value="@hotel.Id">@hotel.Name</option>
+                }
+            </select>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ReportQuery Query { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<ReportHotel> Hotels { get; set; } = [];
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private string period = "half";
+
+    private IEnumerable<ReportHotel> HotelsOfCity =>
+        Hotels.Where(h => string.IsNullOrEmpty(Query.City) || h.City == Query.City).OrderBy(h => h.Name);
+
+    /// <summary>The filters that a page starts with: the last six months, this one included.</summary>
+    public static ReportQuery CreateDefaultQuery() => new() { From = FirstDay(monthsAgo: 5), To = DateTime.Today };
+
+    private Task PeriodChangedAsync()
+    {
+        // The periods end today: the days to come would make the occupancy look too low.
+        Query.From = period switch
+        {
+            "month" => FirstDay(monthsAgo: 0),
+            "quarter" => FirstDay(monthsAgo: 2),
+            "half" => FirstDay(monthsAgo: 5),
+            "year" => new DateTime(DateTime.Today.Year, 1, 1),
+            _ => Query.From
+        };
+
+        if (period != "custom")
+        {
+            Query.To = DateTime.Today;
+        }
+
+        return NotifyAsync();
+    }
+
+    private Task CityChangedAsync()
+    {
+        // The chosen hotel can be in another city.
+        if (HotelsOfCity.All(h => h.Id != Query.HotelId))
+        {
+            Query.HotelId = null;
+        }
+
+        return NotifyAsync();
+    }
+
+    private Task NotifyAsync() => OnChanged.InvokeAsync();
+
+    private static DateTime FirstDay(int monthsAgo)
+    {
+        var today = DateTime.Today;
+        return new DateTime(today.Year, today.Month, 1).AddMonths(-monthsAgo);
+    }
+}
