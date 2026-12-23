@@ -1,0 +1,19 @@
+﻿@* An icon, a title and one sentence: <InfoCard Icon="receipt" Title="Clear prices">Text</InfoCard> *@
+
+<div class="card h-100">
+    <div class="card-body">
+        <div class="d-flex justify-content-between">
+            <span class="info-icon"><i class="bi bi-@Icon" aria-hidden="true"></i></span>
+            <small class="text-secondary">@Note</small>
+        </div>
+        <h3 class="h6 mt-3 mb-1">@Title</h3>
+        <p class="text-secondary small mb-0">@ChildContent</p>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Note { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

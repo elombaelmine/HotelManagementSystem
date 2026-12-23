@@ -1,6 +1,93 @@
 @page "/"
+@inject IHotelCatalogService Catalog
+@inject ISettingsService Settings
+@inject TimeProvider Clock
 
-<ScreenPlaceholder Title="Home"
-                   Goal="Search card, popular destinations and featured hotels."
-                   Requirements="FR-01, FR-12"
-                   Screen="1" />
+<PageTitle>StayEase - Book your perfect stay in one click</PageTitle>
+
+<section class="hero">
+    <div class="container">
+        <h1>Book your perfect stay in one click</h1>
+        <p>Compare our hotels, see the rooms that are really free, and book online.</p>
+        <SearchForm Cities="destinations.Select(d => d.City).ToList()" />
+    </div>
+</section>
+
+<section class="mb-5">
+    <div class="d-flex justify-content-between align-items-end mb-3">
+        <div>
+            <h2 class="h4 mb-1">Popular destinations</h2>
+            <p class="text-secondary mb-0">The cities where you can find us.</p>
+        </div>
+        <a href="/destinations">View all cities</a>
+    </div>
+    <div class="row row-cols-2 row-cols-lg-4 g-3">
+        @foreach (var destination in destinations.OrderByDescending(d => d.HotelCount).ThenBy(d => d.City).Take(4))
+        {
+            <div class="col">
+                <a class="city-card" href="@StayLinks.Search(destination.City, stay)">
+                    <HotelPhoto Url="@destination.PhotoUrl" Icon="geo-alt" />
+                    <span class="city-card-text">
+                        <strong>@destination.City</strong>
+                        <small>@destination.HotelCount @(destination.HotelCount == 1 ? "hotel" : "hotels") · @destination.Country</small>
+                    </span>
+                </a>
+            </div>
+        }
+    </div>
+</section>
+
+<section class="mb-5">
+    <h2 class="h4 mb-1">Featured hotels</h2>
+    <p class="text-secondary">The best rated hotels of the group.</p>
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+        @foreach (var hotel in featured)
+        {
+            <div class="col">
+                <article class="card h-100 overflow-hidden">
+                    <HotelPhoto Url="@hotel.PhotoUrl" Alt="@hotel.Name" />
+                    <div class="card-body d-flex flex-column gap-1">
+                        <div class="d-flex justify-content-between flex-wrap gap-1">
+                            <Stars Count="hotel.Stars" />
+                            <RatingBadge Rating="hotel.Rating" ReviewCount="hotel.ReviewCount" />
+                        </div>
+                        <h3 class="h5 mb-0">@hotel.Name</h3>
+                        <span class="text-secondary"><i class="bi bi-geo-alt" aria-hidden="true"></i> @hotel.City</span>
+                        <div class="d-flex justify-content-between align-items-end mt-auto pt-3">
+                            <span><small class="text-secondary">from</small> <strong>@Formats.Money(hotel.PricePerNight)</strong> <small class="text-secondary">/ night</small></span>
+                            <a class="btn btn-primary btn-sm" href="@StayLinks.Hotel(hotel.Id, stay)" aria-label="View @hotel.Name">View</a>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+</section>
+
+<section>
+    <h2 class="h4 mb-3">Why book with us</h2>
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-4">
+        <div class="col"><InfoCard Icon="door-open" Title="Live availability">You only see rooms that are free for your dates.</InfoCard></div>
+        <div class="col"><InfoCard Icon="calendar-check" Title="Free cancellation">Cancel without a fee until @freeHours hours before your check-in day.</InfoCard></div>
+        <div class="col"><InfoCard Icon="receipt" Title="Clear prices">You see the taxes and the total before you book.</InfoCard></div>
+        <div class="col"><InfoCard Icon="patch-check" Title="Real reviews">Only guests who completed a stay can write a review.</InfoCard></div>
+    </div>
+</section>
+
+@code {
+    private IReadOnlyList<Destination> destinations = [];
+    private IReadOnlyList<HotelCard> featured = [];
+    private int freeHours;
+    private StaySearch stay = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The links of this page open the hotels for tonight.
+        var today = Clock.GetLocalNow().Date;
+        stay = new StaySearch { CheckIn = today, CheckOut = today.AddDays(1) };
+
+        destinations = await Catalog.GetDestinationsAsync();
+        featured = await Catalog.GetFeaturedHotelsAsync(3);
+        freeHours = (await Settings.GetAsync()).FreeCancellationHours;
+    }
+}

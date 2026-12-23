@@ -1,0 +1,18 @@
+﻿@* The average of the guests' reviews. The hotel's own stars are another thing: see Stars. *@
+
+@if (Rating is null)
+{
+    <span class="text-secondary small">No reviews yet</span>
+}
+else
+{
+    <span class="text-nowrap">
+        <span class="badge badge-status badge-blue">@Formats.Rating(Rating)</span>
+        <span class="text-secondary small">@ReviewCount @(ReviewCount == 1 ? "review" : "reviews")</span>
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired] public double? Rating { get; set; }
+    [Parameter, EditorRequired] public int ReviewCount { get; set; }
+}
