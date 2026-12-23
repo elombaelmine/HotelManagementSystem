@@ -6,6 +6,8 @@
         <div class="d-flex flex-wrap gap-1 me-auto ms-lg-4">
             <NavLink class="public-link" href="/" Match="NavLinkMatch.All">Home</NavLink>
             <NavLink class="public-link" href="/hotels">Hotels</NavLink>
+            <NavLink class="public-link" href="/destinations">Destinations</NavLink>
+            <NavLink class="public-link" href="/about">About</NavLink>
         </div>
         <AuthorizeView>
             <Authorized>
@@ -25,7 +27,18 @@
 </main>
 
 <footer class="public-footer">
-    <div class="container py-4">StayEase, the hotel group's own booking platform</div>
+    <div class="container py-4 d-flex flex-wrap justify-content-between gap-4">
+        <div>
+            <Brand OnDark="true" />
+            <p class="mb-0 mt-2">The hotel group's own booking platform</p>
+        </div>
+        <nav class="d-flex flex-wrap gap-4" aria-label="Footer">
+            <a href="/hotels">Hotels</a>
+            <a href="/destinations">Destinations</a>
+            <a href="/about">About and contact</a>
+            <a href="/signup">Create an account</a>
+        </nav>
+    </div>
 </footer>
 
 <UnhandledErrorBar />
