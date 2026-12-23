@@ -7,7 +7,7 @@ using OnlineHotelBooking.Infrastructure.Data;
 
 namespace OnlineHotelBooking.Application.Services;
 
-public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) : IHotelAdminService
+public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory, IAuditService audit) : IHotelAdminService
 {
     public async Task<PagedResult<HotelListItem>> GetHotelsAsync(HotelListQuery query)
     {
@@ -106,6 +106,7 @@ public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) 
         CopyToHotel(input, hotel);
         db.Hotels.Add(hotel);
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditTypes.Hotel, $"Created {hotel.Name}", hotel.Id);
 
         return null;
     }
@@ -154,6 +155,7 @@ public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) 
 
         CopyToHotel(input, hotel);
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditTypes.Hotel, $"Edited {hotel.Name}", hotel.Id);
 
         return null;
     }
@@ -167,6 +169,7 @@ public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) 
         {
             hotel.Status = isActive ? HotelStatus.Active : HotelStatus.Suspended;
             await db.SaveChangesAsync();
+            await audit.LogAsync(AuditTypes.Hotel, $"{(isActive ? "Activated" : "Suspended")} {hotel.Name}", hotel.Id);
         }
     }
 
@@ -191,6 +194,7 @@ public class HotelAdminService(IDbContextFactory<ApplicationDbContext> factory) 
 
         db.Hotels.Remove(hotel);
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditTypes.Hotel, $"Deleted {hotel.Name}", id);
 
         return null;
     }

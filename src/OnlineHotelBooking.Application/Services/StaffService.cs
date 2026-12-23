@@ -13,7 +13,8 @@ namespace OnlineHotelBooking.Application.Services;
 public class StaffService(
     IDbContextFactory<ApplicationDbContext> factory,
     IServiceScopeFactory scopeFactory,
-    TimeProvider clock) : IStaffService
+    TimeProvider clock,
+    IAuditService audit) : IStaffService
 {
     public async Task<PagedResult<StaffListItem>> GetStaffAsync(StaffListQuery query)
     {
@@ -143,6 +144,7 @@ public class StaffService(
         }
 
         await transaction.CommitAsync();
+        await audit.LogAsync(AuditTypes.Account, $"Created {input.Role} account {user.Email}", user.Id);
         return null;
     }
 
@@ -163,6 +165,7 @@ public class StaffService(
 
         user.Status = isActive ? UserStatus.Active : UserStatus.Disabled;
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditTypes.Account, $"{(isActive ? "Activated" : "Disabled")} account {user.Email}", user.Id);
         return null;
     }
 

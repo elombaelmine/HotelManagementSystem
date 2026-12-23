@@ -12,7 +12,7 @@ public class HotelAdminServiceTests
     {
         using var database = new TestDatabase();
         await database.SeedAsync();
-        var service = new HotelAdminService(database.Factory);
+        var service = new HotelAdminService(database.Factory, database.Audit);
 
         var result = await service.GetHotelsAsync(new HotelListQuery { City = "Kribi" });
 
@@ -25,7 +25,7 @@ public class HotelAdminServiceTests
     {
         using var database = new TestDatabase();
         await database.SeedAsync();
-        var service = new HotelAdminService(database.Factory);
+        var service = new HotelAdminService(database.Factory, database.Audit);
 
         var result = await service.GetHotelsAsync(new HotelListQuery { Search = "Marie" });
 
@@ -37,7 +37,7 @@ public class HotelAdminServiceTests
     {
         using var database = new TestDatabase();
         await database.SeedAsync();
-        var service = new HotelAdminService(database.Factory);
+        var service = new HotelAdminService(database.Factory, database.Audit);
 
         var result = await service.GetHotelsAsync(new HotelListQuery { Page = 2, PageSize = 2 });
 
@@ -51,7 +51,7 @@ public class HotelAdminServiceTests
     {
         using var database = new TestDatabase();
         await database.SeedAsync();
-        var service = new HotelAdminService(database.Factory);
+        var service = new HotelAdminService(database.Factory, database.Audit);
 
         var error = await service.CreateHotelAsync(NewHotel("StayEase Buea"));
 
@@ -67,7 +67,7 @@ public class HotelAdminServiceTests
     {
         using var database = new TestDatabase();
         await database.SeedAsync();
-        var service = new HotelAdminService(database.Factory);
+        var service = new HotelAdminService(database.Factory, database.Audit);
 
         var error = await service.CreateHotelAsync(NewHotel("StayEase Douala"));
 
@@ -81,7 +81,7 @@ public class HotelAdminServiceTests
     {
         using var database = new TestDatabase();
         await database.SeedAsync();
-        var service = new HotelAdminService(database.Factory);
+        var service = new HotelAdminService(database.Factory, database.Audit);
         var id = await GetHotelIdAsync(database, "StayEase Kribi");
         var pool = (await service.GetFormOptionsAsync()).Amenities.Single(a => a.Name == "Pool");
 
@@ -99,7 +99,7 @@ public class HotelAdminServiceTests
     {
         using var database = new TestDatabase();
         await database.SeedAsync();
-        var service = new HotelAdminService(database.Factory);
+        var service = new HotelAdminService(database.Factory, database.Audit);
         var id = await GetHotelIdAsync(database, "StayEase Kribi");
 
         await service.SetActiveAsync(id, false);
@@ -113,7 +113,7 @@ public class HotelAdminServiceTests
     {
         using var database = new TestDatabase();
         await database.SeedAsync();
-        var service = new HotelAdminService(database.Factory);
+        var service = new HotelAdminService(database.Factory, database.Audit);
         var id = await GetHotelIdAsync(database, "StayEase Douala");
 
         var error = await service.DeleteHotelAsync(id);
@@ -128,7 +128,7 @@ public class HotelAdminServiceTests
     {
         using var database = new TestDatabase();
         await database.SeedAsync();
-        var service = new HotelAdminService(database.Factory);
+        var service = new HotelAdminService(database.Factory, database.Audit);
         await service.CreateHotelAsync(NewHotel("StayEase Buea"));
         var id = await GetHotelIdAsync(database, "StayEase Buea");
 
