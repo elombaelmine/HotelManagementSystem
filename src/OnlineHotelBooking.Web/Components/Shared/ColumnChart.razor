@@ -1,0 +1,131 @@
+﻿@* Columns over time, with one colour per series:
+   <ColumnChart Labels="months" Series="series" Format="Formats.Money" /> *@
+
+@if (Series.Count > 1)
+{
+    <ul class="chart-legend">
+        @foreach (var series in Series)
+        {
+            <li><span class="chart-key" style="background:@series.Color"></span>@series.Name</li>
+        }
+    </ul>
+}
+
+<div class="chart" aria-hidden="true">
+    <div class="chart-axis">
+        @foreach (var line in lines)
+        {
+            <span style="bottom:@Height(line)">@WriteAxis(line)</span>
+        }
+    </div>
+    <div class="chart-area">
+        @foreach (var line in lines)
+        {
+            <div class="chart-line" style="bottom:@Height(line)"></div>
+        }
+        <div class="chart-groups">
+            @for (var i = 0; i < Labels.Count; i++)
+            {
+                var index = i;
+                <div class="chart-group">
+                    <div class="chart-columns">
+                        @foreach (var series in Series)
+                        {
+                            <div class="chart-column" data-tip="@Labels[index] · @series.Name: @Format(series.Values[index])">
+                                <div style="height:@Height(series.Values[index]);background:@series.Color"></div>
+                            </div>
+                        }
+                    </div>
+                    @if (index % labelStep == 0)
+                    {
+                        <span class="chart-label">@Labels[index]</span>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<details class="mt-3">
+    <summary class="text-secondary">Show the numbers</summary>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0 mt-2">
+            <thead>
+                <tr>
+                    <th>Month</th>
+                    @foreach (var series in Series)
+                    {
+                        <th class="text-end">@series.Name</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @for (var i = 0; i < Labels.Count; i++)
+                {
+                    var index = i;
+                    <tr>
+                        <td>@Labels[index]</td>
+                        @foreach (var series in Series)
+                        {
+                            <td class="text-end">@Format(series.Values[index])</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<string> Labels { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<ChartSeries> Series { get; set; } = [];
+
+    /// <summary>How a value is written in the tooltip and in the table.</summary>
+    [Parameter, EditorRequired] public Func<decimal, string> Format { get; set; } = default!;
+
+    /// <summary>A shorter way to write the values of the axis. Not needed when Format is already short.</summary>
+    [Parameter] public Func<decimal, string>? AxisFormat { get; set; }
+
+    /// <summary>The smallest distance between two lines. Use 1 for things that are counted.</summary>
+    [Parameter] public decimal MinStep { get; set; } = 0.01m;
+
+    private List<decimal> lines = [];
+    private decimal top = 1;
+
+    // With many months, only some names are written, so they never touch each other.
+    private int labelStep = 1;
+
+    protected override void OnParametersSet()
+    {
+        var max = Series.SelectMany(s => s.Values).DefaultIfEmpty().Max();
+        var step = GetStep(max / 4);
+        top = Math.Max(step, Math.Ceiling(max / step) * step);
+
+        labelStep = Math.Max(1, (int)Math.Ceiling(Labels.Count / 6.0));
+
+        lines = [];
+        for (var line = 0m; line <= top; line += step)
+        {
+            lines.Add(line);
+        }
+    }
+
+    /// <summary>The next easy number: 1, 2, 5, 10, 20, 50, 100...</summary>
+    private decimal GetStep(decimal minimum)
+    {
+        var step = MinStep;
+        while (step < minimum)
+        {
+            // From 1 to 2, from 2 to 5, from 5 to 10. The first digit tells where we are.
+            var firstDigit = step.ToString("E0", System.Globalization.CultureInfo.InvariantCulture)[0];
+            step *= firstDigit == '2' ? 2.5m : 2m;
+        }
+
+        return step;
+    }
+
+    private string WriteAxis(decimal value) => (AxisFormat ?? Format)(value);
+
+    // CSS always needs a dot, even on a computer that writes 12,5.
+    private string Height(decimal value) => FormattableString.Invariant($"{value / top * 100:0.##}%");
+}

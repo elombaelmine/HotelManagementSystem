@@ -1,0 +1,37 @@
+﻿@* One horizontal bar per name, the longest first: <BarList Items="items" Format="Formats.Percent" /> *@
+
+@if (Items.Count == 0)
+{
+    <p class="text-secondary mb-0">Nothing to show for these filters.</p>
+}
+
+<ul class="bar-list">
+    @foreach (var item in Items.OrderByDescending(i => i.Value))
+    {
+        <li>
+            <div class="d-flex justify-content-between">
+                <span>@item.Name</span>
+                <strong>@Format(item.Value)</strong>
+            </div>
+            <div class="bar-track">
+                <div style="width:@Width(item.Value)"></div>
+            </div>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<BarItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public Func<decimal, string> Format { get; set; } = default!;
+
+    /// <summary>The value of a full bar. Use 1 for percentages. Empty means the largest value.</summary>
+    [Parameter] public decimal? Max { get; set; }
+
+    private string Width(decimal value)
+    {
+        var max = Max ?? Items.Max(i => i.Value);
+        return max == 0 ? "0" : FormattableString.Invariant($"{Math.Min(value / max, 1) * 100:0.##}%");
+    }
+
+    public record BarItem(string Name, decimal Value);
+}

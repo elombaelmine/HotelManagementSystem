@@ -1,6 +1,140 @@
 @page "/admin"
+@inject IReportService Reports
 
-<ScreenPlaceholder Title="Administrator dashboard"
-                   Goal="Key figures for the whole hotel group."
-                   Requirements="FR-06, FR-32"
-                   Screen="29" />
+<PageTitle>Administrator dashboard - StayEase</PageTitle>
+
+<h1 class="h3 mb-1">Administrator dashboard</h1>
+<p class="text-secondary mb-4">Key figures of the hotel group from @Formats.Date(query.From) to @Formats.Date(query.To)</p>
+
+<ReportFilters Query="query" Hotels="hotels" OnChanged="LoadAsync" />
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+else if (report is null)
+{
+    <p class="text-secondary">Loading the figures...</p>
+}
+else
+{
+    <div class="row row-cols-2 row-cols-md-3 row-cols-xxl-6 g-3 mb-4">
+        <div class="col"><KpiCard Icon="bi-building" Label="Hotels" Value="@Formats.Number(report.Hotels.Count)" /></div>
+        <div class="col"><KpiCard Icon="bi-check-circle" Label="Active hotels" Value="@Formats.Number(report.ActiveHotels)" /></div>
+        <div class="col"><KpiCard Icon="bi-calendar-check" Label="Bookings" Value="@Formats.Number(report.Bookings)" /></div>
+        <div class="col"><KpiCard Icon="bi-cash-stack" Label="Revenue (FCFA)" Value="@Formats.ShortMoney(report.Revenue)" /></div>
+        <div class="col"><KpiCard Icon="bi-door-open" Label="Occupancy" Value="@Formats.Percent(report.Occupancy)" /></div>
+        <div class="col"><KpiCard Icon="bi-x-circle" Label="Cancellations" Value="@Formats.Number(report.Cancellations)" /></div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-xl-7">
+            <section class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5">Revenue by hotel</h2>
+                    <p class="text-secondary small">Successful payments per month, in FCFA</p>
+                    <ColumnChart Labels="months" Series="revenueSeries" Format="Formats.Money" AxisFormat="Formats.ShortMoney" MinStep="1000" />
+                </div>
+            </section>
+        </div>
+        <div class="col-xl-5">
+            <section class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5">Bookings over time</h2>
+                    <p class="text-secondary small">Reservations made per month</p>
+                    <ColumnChart Labels="months" Series="bookingSeries" Format="Formats.Number" MinStep="1" />
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-xl-4">
+            <section class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5">Occupancy by city</h2>
+                    <p class="text-secondary small">Booked nights divided by available nights</p>
+                    <BarList Items="occupancyByCity" Format="Formats.Percent" Max="1" />
+                </div>
+            </section>
+        </div>
+        <div class="col-xl-8">
+            <section class="card h-100 overflow-hidden">
+                <div class="card-body flex-grow-0 d-flex justify-content-between pb-2">
+                    <h2 class="h5 mb-0">Hotels performance</h2>
+                    <a href="/admin/reports">Compare in Reports</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th class="ps-3">Hotel</th>
+                                <th>City</th>
+                                <th class="text-end">Occupancy</th>
+                                <th class="text-end">Revenue</th>
+                                <th class="text-end">Rating</th>
+                                <th class="pe-3">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var hotel in report.Hotels.OrderByDescending(h => h.Revenue))
+                            {
+                                <tr @key="hotel.Id">
+                                    <td class="ps-3 fw-semibold">@hotel.Name</td>
+                                    <td>@hotel.City</td>
+                                    <td class="text-end">@Formats.Percent(hotel.Occupancy)</td>
+                                    <td class="text-end text-nowrap">@Formats.Money(hotel.Revenue)</td>
+                                    <td class="text-end text-nowrap">@Formats.Rating(hotel.Rating)</td>
+                                    <td class="pe-3"><StatusBadge Value="hotel.Status" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly ReportQuery query = ReportFilters.CreateDefaultQuery();
+    private IReadOnlyList<ReportHotel> hotels = [];
+    private GroupReport? report;
+    private string? error;
+
+    private List<string> months = [];
+    private List<ChartSeries> revenueSeries = [];
+    private List<ChartSeries> bookingSeries = [];
+    private List<BarList.BarItem> occupancyByCity = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        hotels = await Reports.GetHotelsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        error = query.GetError();
+        if (error is not null)
+        {
+            return;
+        }
+
+        report = await Reports.GetReportAsync(query);
+
+        months = report.Months.Select(Formats.Month).ToList();
+        revenueSeries = ChartSeries.PerHotel(report, hotels, m => m.Sum(x => x.Revenue));
+        bookingSeries =
+        [
+            new ChartSeries("Bookings", "var(--chart-1)",
+                report.Months.Select((_, i) => (decimal)report.Hotels.Sum(h => h.Months[i].Bookings)).ToList())
+        ];
+        occupancyByCity = report.Hotels
+            .GroupBy(h => h.City)
+            .Select(city => new BarList.BarItem(
+                $"{city.Key} ({city.Count()} {(city.Count() == 1 ? "hotel" : "hotels")})",
+                HotelReport.OccupancyOf(city.SelectMany(h => h.Months))))
+            .ToList();
+    }
+}
