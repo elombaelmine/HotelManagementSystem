@@ -1,6 +1,139 @@
 @page "/admin/audit-logs"
+@inject IAuditService Audit
+@inject NavigationManager Navigation
 
-<ScreenPlaceholder Title="Audit logs"
-                   Goal="Who did what, and when."
-                   Requirements="FR-33"
-                   Screen="32" />
+<PageTitle>Audit logs - StayEase</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 mb-0">Audit logs</h1>
+    <a class="btn btn-outline-primary" href="@ExportUrl" download>
+        <i class="bi bi-download" aria-hidden="true"></i> Export CSV
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body row g-3 align-items-end">
+        <div class="col-sm-6 col-xl-2">
+            <label for="from" class="form-label">From date</label>
+            <input id="from" type="date" class="form-control" @bind="query.From" @bind:after="ApplyFiltersAsync" />
+        </div>
+        <div class="col-sm-6 col-xl-2">
+            <label for="to" class="form-label">To date</label>
+            <input id="to" type="date" class="form-control" @bind="query.To" @bind:after="ApplyFiltersAsync" />
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <label for="user" class="form-label">User</label>
+            <select id="user" class="form-select" @bind="query.UserId" @bind:after="ApplyFiltersAsync">
+                <option value="">All users</option>
+                @foreach (var user in users)
+                {
+                    <option value="@user.Id">@user.FullName</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <label for="type" class="form-label">Action type</label>
+            <select id="type" class="form-select" @bind="query.Type" @bind:after="ApplyFiltersAsync">
+                <option value="">All actions</option>
+                @foreach (var type in AuditTypes.All)
+                {
+                    <option value="@type">@type</option>
+                }
+            </select>
+        </div>
+        <div class="col-xl-2">
+            <button type="button" class="btn btn-outline-primary w-100" @onclick="ResetAsync">Reset filters</button>
+        </div>
+    </div>
+</div>
+
+@if (result is null)
+{
+    <p class="text-secondary">Loading audit logs...</p>
+}
+else if (result.TotalCount == 0)
+{
+    <div class="card">
+        <p class="card-body text-secondary mb-0">No audit log entry matches these filters.</p>
+    </div>
+}
+else
+{
+    <div class="card overflow-hidden">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4">Time</th>
+                        <th>User</th>
+                        <th>Role</th>
+                        <th class="text-nowrap">Action type</th>
+                        <th>Details</th>
+                        <th class="pe-4">Target</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in result.Items)
+                    {
+                        <tr @key="entry.Id">
+                            <td class="ps-4 text-nowrap">@entry.Time.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                            <td class="fw-semibold text-nowrap">@entry.UserName</td>
+                            <td><span class="badge badge-status @RoleNames.Color(entry.Role)">@RoleNames.Label(entry.Role)</span></td>
+                            <td>@entry.Type</td>
+                            <td>@entry.Action</td>
+                            @* An account id is long: the start is enough here, the full id is in the tooltip. *@
+                            <td class="pe-4 text-secondary" title="@entry.EntityId">@(entry.EntityId.Length > 8 ? entry.EntityId[..8] + "…" : entry.EntityId)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <p class="text-secondary mt-3 mb-0">Showing @result.Items.Count of @result.TotalCount entries</p>
+    <Pager Page="result.Page" TotalPages="result.TotalPages" PageChanged="GoToPageAsync" />
+}
+
+@code {
+    private AuditQuery query = new();
+    private IReadOnlyList<AuditUser> users = [];
+    private PagedResult<AuditListItem>? result;
+
+    // The export uses the same filters as the table.
+    private string ExportUrl => Navigation.GetUriWithQueryParameters("/admin/export/audit-logs", new Dictionary<string, object?>
+    {
+        ["from"] = query.From?.ToString("yyyy-MM-dd"),
+        ["to"] = query.To?.ToString("yyyy-MM-dd"),
+        ["userId"] = query.UserId,
+        ["type"] = query.Type
+    });
+
+    protected override async Task OnInitializedAsync()
+    {
+        users = await Audit.GetUsersAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        result = await Audit.GetEntriesAsync(query);
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        query.Page = 1;
+        await LoadAsync();
+    }
+
+    private async Task GoToPageAsync(int page)
+    {
+        query.Page = page;
+        await LoadAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        query = new AuditQuery();
+        await LoadAsync();
+    }
+}

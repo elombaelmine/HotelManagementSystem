@@ -7,6 +7,7 @@
 @inject UserManager<ApplicationUser> UserManager
 @inject NavigationManager Navigation
 @inject ILogger<Login> Logger
+@inject IAuditService Audit
 
 <PageTitle>Log in - StayEase</PageTitle>
 
@@ -76,7 +77,13 @@
 
         if (result.Succeeded)
         {
-            Navigation.NavigateTo(await GetDestinationAsync());
+            var user = await UserManager.FindByNameAsync(Input.Email);
+            if (user is not null)
+            {
+                await Audit.LogAsync(AuditTypes.Login, "Logged in", user.Id, user.Id);
+            }
+
+            Navigation.NavigateTo(await GetDestinationAsync(user));
             return;
         }
 
@@ -89,7 +96,7 @@
         };
     }
 
-    private async Task<string> GetDestinationAsync()
+    private async Task<string> GetDestinationAsync(ApplicationUser? user)
     {
         // Only follow links inside this site. "//evil.com" also starts with a slash.
         if (ReturnUrl is ['/', not ('/' or '\\'), ..])
@@ -97,7 +104,6 @@
             return ReturnUrl;
         }
 
-        var user = await UserManager.FindByNameAsync(Input.Email);
         return user is null ? "/" : RoleHome.For(await UserManager.GetRolesAsync(user));
     }
 

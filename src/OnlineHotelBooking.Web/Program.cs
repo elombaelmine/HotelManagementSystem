@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using OnlineHotelBooking.Application;
+using OnlineHotelBooking.Application.Interfaces;
 using OnlineHotelBooking.Domain.Entities;
 using OnlineHotelBooking.Infrastructure;
 using OnlineHotelBooking.Infrastructure.Data;
@@ -21,6 +22,7 @@ builder.Services.AddApplication();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<AuthenticationStateProvider, RevalidatingUserStateProvider>();
 builder.Services.AddScoped<PhotoStorage>();
+builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 
 var app = builder.Build();
 
@@ -66,5 +68,7 @@ app.MapPost("/logout", async (SignInManager<ApplicationUser> signInManager) =>
     await signInManager.SignOutAsync();
     return Results.LocalRedirect("/");
 });
+
+app.MapExports();
 
 app.Run();

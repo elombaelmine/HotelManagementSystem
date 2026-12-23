@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using OnlineHotelBooking.Application.Interfaces;
+using OnlineHotelBooking.Application.Services;
 using OnlineHotelBooking.Domain.Entities;
 using OnlineHotelBooking.Infrastructure.Data;
 
@@ -41,6 +43,9 @@ public sealed class TestDatabase : IDisposable
     /// <summary>For services that need UserManager.</summary>
     public IServiceScopeFactory ScopeFactory => _provider.GetRequiredService<IServiceScopeFactory>();
 
+    /// <summary>For services that write in the audit log. The user is the sample administrator.</summary>
+    public IAuditService Audit => new AuditService(Factory, new SampleAdministrator(Factory), TimeProvider.System);
+
     public ApplicationDbContext CreateContext() => Factory.CreateDbContext();
 
     /// <summary>Adds the same roles, accounts and hotels as the real application.</summary>
@@ -56,5 +61,14 @@ public sealed class TestDatabase : IDisposable
     {
         _provider.Dispose();
         _connection.Dispose();
+    }
+
+    private sealed class SampleAdministrator(IDbContextFactory<ApplicationDbContext> factory) : ICurrentUser
+    {
+        public async Task<string?> GetIdAsync()
+        {
+            await using var db = await factory.CreateDbContextAsync();
+            return (await db.Administrators.FirstOrDefaultAsync())?.Id;
+        }
     }
 }

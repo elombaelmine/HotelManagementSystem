@@ -12,9 +12,11 @@ public static class DependencyInjection
         // Shared logic: uncomment each line when its class is written.
         // services.AddScoped<IAvailabilityService, AvailabilityService>();
         // services.AddScoped<IPricingService, PricingService>();
-        // services.AddScoped<ICancellationPolicy, CancellationPolicy>();
+        services.AddScoped<ICancellationPolicy, CancellationPolicy>();
         services.AddScoped<IHotelAdminService, HotelAdminService>();
         services.AddScoped<IStaffService, StaffService>();
+        services.AddScoped<ISettingsService, SettingsService>();
+        services.AddScoped<IAuditService, AuditService>();
         return services;
     }
 }
