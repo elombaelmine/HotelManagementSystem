@@ -1,6 +1,162 @@
 @page "/manager/reviews"
+@inject IHotelReviewService ReviewService
 
-<ScreenPlaceholder Title="Customer reviews"
-                   Goal="Reviews left by guests of the assigned hotel."
-                   Requirements="FR-38"
-                   Screen="28" />
+<PageTitle>Guest reviews - StayEase</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <h1 class="h3 mb-0">Guest reviews</h1>
+    <HotelPicker HotelSelected="HotelSelectedAsync" />
+</div>
+
+@if (Error is not null)
+{
+    <div class="alert alert-danger" role="alert">@Error</div>
+}
+
+@if (HotelId > 0 && _summary is not null)
+{
+    <div class="row g-3 mb-3">
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <p class="text-secondary mb-1">Average rating</p>
+                    <p class="display-5 fw-bold mb-0" style="color:var(--navy)">@(_summary.Count == 0 ? "-" : ManagerFormat.Number(_summary.Average))<span class="fs-5 text-secondary"> / 5</span></p>
+                    <div class="mb-1">@RenderStars((int)Math.Round(_summary.Average))</div>
+                    <p class="text-secondary small mb-0">@_summary.Count review(s)</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6">Ratings</h2>
+                    @foreach (var star in new[] { 5, 4, 3, 2, 1 })
+                    {
+                        var count = _summary.Distribution.TryGetValue(star, out var c) ? c : 0;
+                        var percent = _summary.Count == 0 ? 0 : count * 100 / _summary.Count;
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <span style="width:3rem">@star <i class="bi bi-star-fill text-warning" aria-hidden="true"></i></span>
+                            <div class="progress flex-grow-1" role="progressbar" aria-label="@star stars" aria-valuenow="@percent" aria-valuemin="0" aria-valuemax="100">
+                                <div class="progress-bar" style="width:@(percent)%"></div>
+                            </div>
+                            <span class="text-secondary small" style="width:2.5rem">@count</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label" for="rating">Rating</label>
+                    <select id="rating" class="form-select" @bind="_rating" @bind:after="ReloadAsync">
+                        <option value="">All ratings</option>
+                        @foreach (var star in new[] { 5, 4, 3, 2, 1 })
+                        {
+                            <option value="@star">@star star(s)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="from">From</label>
+                    <input id="from" type="date" class="form-control" @bind="_from" @bind:after="ReloadAsync" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="to">To</label>
+                    <input id="to" type="date" class="form-control" @bind="_to" @bind:after="ReloadAsync" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="sort">Sort by</label>
+                    <select id="sort" class="form-select" @bind="_sort" @bind:after="ReloadAsync">
+                        <option value="@ReviewSort.Newest">Newest first</option>
+                        <option value="@ReviewSort.Oldest">Oldest first</option>
+                        <option value="@ReviewSort.HighestRating">Highest rating</option>
+                        <option value="@ReviewSort.LowestRating">Lowest rating</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (_result is null || _result.Items.Count == 0)
+    {
+        <div class="card"><div class="card-body text-secondary">No review found.</div></div>
+    }
+    else
+    {
+        @foreach (var review in _result.Items)
+        {
+            <div class="card mb-3">
+                <div class="card-body">
+                    <div class="d-flex flex-wrap justify-content-between gap-2">
+                        <div>
+                            <span class="fw-semibold">@review.GuestName</span>
+                            <span class="ms-2">@RenderStars(review.Rating)</span>
+                        </div>
+                        <span class="text-secondary small">@ManagerFormat.Date(review.ReviewDate)</span>
+                    </div>
+                    <p class="my-2">@review.Comment</p>
+                    <p class="text-secondary small mb-0">
+                        Stayed @ManagerFormat.Date(review.CheckIn) to @ManagerFormat.Date(review.CheckOut)
+                        @(string.IsNullOrEmpty(review.RoomType) ? "" : " - " + review.RoomType)
+                    </p>
+                </div>
+            </div>
+        }
+        <Pager Page="_result.Page" TotalPages="_result.TotalPages" PageChanged="LoadPageAsync" />
+    }
+}
+
+@code {
+    private ReviewSummary? _summary;
+    private PagedResult<ReviewItem>? _result;
+    private int? _rating;
+    private DateTime? _from;
+    private DateTime? _to;
+    private ReviewSort _sort = ReviewSort.Newest;
+    private int _page = 1;
+
+    protected override async Task OnHotelChangedAsync()
+    {
+        _page = 1;
+        _summary = await ReviewService.GetSummaryAsync(HotelId);
+        await LoadAsync();
+    }
+
+    private Task ReloadAsync()
+    {
+        _page = 1;
+        return RunAsync(LoadAsync);
+    }
+
+    private Task LoadPageAsync(int page)
+    {
+        _page = page;
+        return RunAsync(LoadAsync);
+    }
+
+    private async Task LoadAsync()
+    {
+        _result = await ReviewService.GetPageAsync(HotelId, new ReviewQuery(_rating, _from, _to, _sort, _page));
+        _page = _result.Page;
+    }
+
+    private static RenderFragment RenderStars(int rating) => builder =>
+    {
+        for (var i = 1; i <= 5; i++)
+        {
+            builder.OpenElement(0, "i");
+            builder.AddAttribute(1, "class", i <= rating ? "bi bi-star-fill text-warning" : "bi bi-star text-secondary");
+            builder.AddAttribute(2, "aria-hidden", "true");
+            builder.CloseElement();
+        }
+
+        builder.OpenElement(3, "span");
+        builder.AddAttribute(4, "class", "visually-hidden");
+        builder.AddContent(5, $"{rating} out of 5");
+        builder.CloseElement();
+    };
+}

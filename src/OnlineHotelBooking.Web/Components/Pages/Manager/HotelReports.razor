@@ -1,6 +1,281 @@
 @page "/manager/reports"
+@inject IManagerReportService ReportService
+@inject IRoomTypeService RoomTypeService
+@inject IJSRuntime JS
+@inject TimeProvider Clock
 
-<ScreenPlaceholder Title="Reports"
-                   Goal="Detailed report for a period, with export."
-                   Requirements="FR-29, FR-37"
-                   Screen="28b" />
+<PageTitle>Reports - StayEase</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <h1 class="h3 mb-0">Hotel reports</h1>
+    <div class="d-flex flex-wrap align-items-center gap-3 no-print">
+        <HotelPicker HotelSelected="HotelSelectedAsync" />
+        @if (HotelId > 0)
+        {
+            <button type="button" class="btn btn-outline-primary" @onclick="ExportAsync">
+                <i class="bi bi-download" aria-hidden="true"></i> Export CSV
+            </button>
+            <button type="button" class="btn btn-outline-primary" @onclick="PrintAsync">
+                <i class="bi bi-printer" aria-hidden="true"></i> Print / PDF
+            </button>
+        }
+    </div>
+</div>
+
+@if (Error is not null)
+{
+    <div class="alert alert-danger" role="alert">@Error</div>
+}
+
+@if (HotelId > 0)
+{
+    <div class="card mb-4 no-print">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label" for="preset">Period</label>
+                    <select id="preset" class="form-select" @bind="_preset">
+                        <option value="@Preset.Month">This month</option>
+                        <option value="@Preset.Quarter">Last 3 months</option>
+                        <option value="@Preset.Year">This year</option>
+                        <option value="@Preset.Custom">Custom dates</option>
+                    </select>
+                </div>
+                @if (_preset == Preset.Custom)
+                {
+                    <div class="col-md-2">
+                        <label class="form-label" for="from">From</label>
+                        <input id="from" type="date" class="form-control" @bind="_from" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="to">To</label>
+                        <input id="to" type="date" class="form-control" @bind="_to" />
+                    </div>
+                }
+                <div class="col-md-2">
+                    <label class="form-label" for="type">Room type</label>
+                    <select id="type" class="form-select" @bind="_typeId">
+                        <option value="">All types</option>
+                        @foreach (var t in _types)
+                        {
+                            <option value="@t.Id">@t.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="group">Group by</label>
+                    <select id="group" class="form-select" @bind="_granularity">
+                        <option value="@ReportGranularity.Auto">Automatic</option>
+                        <option value="@ReportGranularity.Day">Day</option>
+                        <option value="@ReportGranularity.Week">Week</option>
+                        <option value="@ReportGranularity.Month">Month</option>
+                    </select>
+                </div>
+                <div class="col-md-1">
+                    <button type="button" class="btn btn-primary w-100" @onclick="GenerateAsync">Go</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_report is not null && HotelId > 0)
+{
+    var k = _report.Kpis;
+
+    <p class="text-secondary">Period: @ManagerFormat.Date(_report.From) to @ManagerFormat.Date(_report.To)</p>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl-3">
+            <KpiCard Label="Occupancy rate" Value="@ManagerFormat.Percent(k.OccupancyRate)" Icon="door-open" Hint="@($"{k.NightsSold} nights sold")" />
+        </div>
+        <div class="col-6 col-xl-3">
+            <KpiCard Label="Revenue" Value="@ManagerFormat.Money(k.Revenue)" Icon="cash-coin" Hint="@($"Average rate {ManagerFormat.Money(k.AverageDailyRate)}")" />
+        </div>
+        <div class="col-6 col-xl-3">
+            <KpiCard Label="Bookings" Value="@k.Bookings.ToString()" Icon="calendar-check" Hint="Check-ins in this period" />
+        </div>
+        <div class="col-6 col-xl-3">
+            <KpiCard Label="Cancellations" Value="@k.Cancellations.ToString()" Icon="x-circle" Hint="@($"{ManagerFormat.Percent(k.CancellationRate)} of reservations")" />
+        </div>
+    </div>
+
+    <ul class="nav nav-pills mb-3 no-print" role="tablist">
+        @foreach (var tab in Enum.GetValues<ReportTab>())
+        {
+            var current = tab;
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link @(_tab == current ? "active" : null)" role="tab"
+                        aria-selected="@(_tab == current ? "true" : "false")" @onclick="() => _tab = current">
+                    @TabName(current)
+                </button>
+            </li>
+        }
+    </ul>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h6">@TabName(_tab)</h2>
+            @switch (_tab)
+            {
+                case ReportTab.Occupancy:
+                    <BarChart Title="Occupancy per period" Labels="@(_report.Rows.Select(r => r.Label).ToList())"
+                              Values="@(_report.Rows.Select(r => r.OccupancyRate).ToList())"
+                              ValueFormat="@(v => ManagerFormat.Number(v, "0") + "%")" />
+                    break;
+                case ReportTab.Revenue:
+                    <LineChart Title="Revenue per period" Labels="@(_report.Rows.Select(r => r.Label).ToList())"
+                               Values="@(_report.Rows.Select(r => (double)r.Revenue).ToList())"
+                               ValueFormat="@(v => ManagerFormat.Short(v))" />
+                    break;
+                case ReportTab.Cancellations:
+                    <BarChart Title="Cancellations per period" Labels="@(_report.Rows.Select(r => r.Label).ToList())"
+                              Values="@(_report.Rows.Select(r => (double)r.Cancellations).ToList())"
+                              ValueFormat="@(v => ManagerFormat.Number(v, "0"))" />
+                    break;
+                default:
+                    <DonutChart Title="Nights sold per room type"
+                                Slices="@(_report.RoomTypes.Select(t => new ChartSlice(t.RoomType, t.NightsSold)).ToList())" />
+                    break;
+            }
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Period</th><th class="text-end">Nights available</th><th class="text-end">Nights sold</th>
+                        <th class="text-end">Occupancy</th><th class="text-end">Revenue</th>
+                        <th class="text-end">Cancellations</th><th class="text-end">Average rate</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in _report.Rows)
+                    {
+                        <tr>
+                            <td>@row.Label</td>
+                            <td class="text-end">@row.AvailableNights</td>
+                            <td class="text-end">@row.NightsSold</td>
+                            <td class="text-end">@ManagerFormat.Percent(row.OccupancyRate)</td>
+                            <td class="text-end">@ManagerFormat.Money(row.Revenue)</td>
+                            <td class="text-end">@row.Cancellations</td>
+                            <td class="text-end">@ManagerFormat.Money(row.AverageRate)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    @if (_report.RoomTypes.Count > 0)
+    {
+        <div class="card">
+            <div class="card-body">
+                <h2 class="h6">Room types</h2>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr><th>Room type</th><th class="text-end">Bookings</th><th class="text-end">Nights sold</th><th class="text-end">Revenue</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var share in _report.RoomTypes)
+                            {
+                                <tr>
+                                    <td>@share.RoomType</td>
+                                    <td class="text-end">@share.Bookings</td>
+                                    <td class="text-end">@share.NightsSold</td>
+                                    <td class="text-end">@ManagerFormat.Money(share.Revenue)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private enum Preset { Month, Quarter, Year, Custom }
+
+    private enum ReportTab { Occupancy, Revenue, Cancellations, RoomTypes }
+
+    private Preset _preset = Preset.Month;
+    private ReportTab _tab = ReportTab.Occupancy;
+    private DateTime _from;
+    private DateTime _to;
+    private int? _typeId;
+    private ReportGranularity _granularity = ReportGranularity.Auto;
+    private IReadOnlyList<RoomTypeOption> _types = [];
+    private HotelReport? _report;
+
+    protected override async Task OnHotelChangedAsync()
+    {
+        _typeId = null;
+        _types = await RoomTypeService.GetOptionsAsync(HotelId);
+        await GenerateCoreAsync();
+    }
+
+    private Task GenerateAsync()
+    {
+        Error = null;
+        return RunAsync(GenerateCoreAsync);
+    }
+
+    private async Task GenerateCoreAsync()
+    {
+        ApplyPreset();
+        _report = await ReportService.GetReportAsync(HotelId, CurrentRequest());
+    }
+
+    private ReportRequest CurrentRequest() => new(_from, _to, _typeId, _granularity);
+
+    private void ApplyPreset()
+    {
+        var today = Clock.GetLocalNow().Date;
+        switch (_preset)
+        {
+            case Preset.Month:
+                _from = new DateTime(today.Year, today.Month, 1);
+                _to = _from.AddMonths(1).AddDays(-1);
+                break;
+            case Preset.Quarter:
+                _to = today;
+                _from = new DateTime(today.Year, today.Month, 1).AddMonths(-2);
+                break;
+            case Preset.Year:
+                _from = new DateTime(today.Year, 1, 1);
+                _to = new DateTime(today.Year, 12, 31);
+                break;
+            default:
+                if (_from == default)
+                {
+                    _from = new DateTime(today.Year, today.Month, 1);
+                    _to = _from.AddMonths(1).AddDays(-1);
+                }
+
+                break;
+        }
+    }
+
+    private async Task ExportAsync()
+    {
+        await RunAsync(async () =>
+        {
+            var csv = await ReportService.ExportCsvAsync(HotelId, CurrentRequest());
+            await ManagerFormat.DownloadTextAsync(JS, $"hotel-report-{_from:yyyyMMdd}-{_to:yyyyMMdd}.csv", csv);
+        });
+    }
+
+    private Task PrintAsync() => ManagerFormat.PrintAsync(JS);
+
+    private static string TabName(ReportTab tab) => tab switch
+    {
+        ReportTab.Occupancy => "Occupancy",
+        ReportTab.Revenue => "Revenue",
+        ReportTab.Cancellations => "Cancellations",
+        _ => "Room types"
+    };
+}

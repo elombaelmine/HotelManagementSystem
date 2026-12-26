@@ -1,0 +1,49 @@
+@using System.Globalization
+@* A donut chart with its legend, drawn with SVG.
+   <DonutChart Slices="slices" Title="Most booked room types" /> *@
+
+@{
+    var total = Slices.Sum(s => s.Value);
+}
+
+@if (total <= 0)
+{
+    <p class="text-secondary mb-0">No data for this period.</p>
+}
+else
+{
+    var offset = 0.0;
+    <div class="d-flex align-items-center gap-4 flex-wrap">
+        <svg viewBox="0 0 42 42" width="160" height="160" role="img" aria-label="@Title">
+            <circle cx="21" cy="21" r="15.91549430918954" fill="none" stroke="#EAF1FF" stroke-width="6" />
+            @for (var i = 0; i < Slices.Count; i++)
+            {
+                var percent = Slices[i].Value * 100 / total;
+                <circle cx="21" cy="21" r="15.91549430918954" fill="none" stroke="@Colors[i % Colors.Length]" stroke-width="6"
+                        stroke-dasharray="@F(percent) @F(100 - percent)" stroke-dashoffset="@F(25 - offset)">
+                    <title>@Slices[i].Label: @F(percent)%</title>
+                </circle>
+                offset += percent;
+            }
+        </svg>
+        <ul class="list-unstyled mb-0">
+            @for (var i = 0; i < Slices.Count; i++)
+            {
+                <li class="d-flex align-items-center gap-2 mb-1">
+                    <span class="d-inline-block rounded-circle" style="width:12px;height:12px;background:@Colors[i % Colors.Length]"></span>
+                    <span>@Slices[i].Label</span>
+                    <span class="text-secondary small">@F(Slices[i].Value * 100 / total)%</span>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    private static readonly string[] Colors = ["#1E5EFF", "#0B2A5B", "#7FA6FF", "#BFD3FF", "#4B83FF", "#9CA3AF"];
+
+    [Parameter, EditorRequired] public IReadOnlyList<ChartSlice> Slices { get; set; } = [];
+    [Parameter] public string Title { get; set; } = "Chart";
+
+    private static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

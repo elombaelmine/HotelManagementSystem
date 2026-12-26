@@ -150,3 +150,9 @@ h1:focus { outline: none; }
 #blazor-error-ui .dismiss { position: absolute; right: 1rem; cursor: pointer; }
 
 @media print { .sidebar, .public-header, .public-footer { display: none; } }
+
+/* Printing a report: only the content, without the menu and the buttons. */
+@media print {
+    .sidebar, .no-print { display: none !important; }
+    .dashboard { display: block !important; }
+}

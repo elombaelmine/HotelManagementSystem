@@ -1,6 +1,215 @@
 @page "/manager"
+@inject IManagerReportService ReportService
+@inject IManagerReservationService ReservationService
+@inject IJSRuntime JS
+@inject TimeProvider Clock
 
-<ScreenPlaceholder Title="Manager dashboard"
-                   Goal="Occupancy, revenue, cancellations and most booked room types."
-                   Requirements="FR-06, FR-29"
-                   Screen="21" />
+<PageTitle>Manager dashboard - StayEase</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <h1 class="h3 mb-0">Manager dashboard</h1>
+    <HotelPicker HotelSelected="HotelSelectedAsync" />
+</div>
+
+@if (Error is not null)
+{
+    <div class="alert alert-danger" role="alert">@Error</div>
+}
+
+@if (HotelId > 0)
+{
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label" for="period">Period</label>
+                    <select id="period" class="form-select" @bind="_period" @bind:after="ChangePeriodAsync">
+                        <option value="@DashboardPeriod.Week">This week</option>
+                        <option value="@DashboardPeriod.Month">This month</option>
+                        <option value="@DashboardPeriod.Year">This year</option>
+                        <option value="@DashboardPeriod.Custom">Custom dates</option>
+                    </select>
+                </div>
+                @if (_period == DashboardPeriod.Custom)
+                {
+                    <div class="col-md-3">
+                        <label class="form-label" for="from">From</label>
+                        <input id="from" type="date" class="form-control" @bind="_from" @bind:after="ChangePeriodAsync" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="to">To</label>
+                        <input id="to" type="date" class="form-control" @bind="_to" @bind:after="ChangePeriodAsync" />
+                    </div>
+                }
+                else
+                {
+                    <div class="col-md-6 text-secondary">
+                        @ManagerFormat.Date(_from) to @ManagerFormat.Date(_to)
+                    </div>
+                }
+                <div class="col-md-3 text-md-end">
+                    <button type="button" class="btn btn-outline-primary" @onclick="ExportAsync">
+                        <i class="bi bi-download" aria-hidden="true"></i> Export report
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_report is not null && HotelId > 0)
+{
+    var k = _report.Kpis;
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl-3">
+            <KpiCard Label="Occupancy rate" Value="@ManagerFormat.Percent(k.OccupancyRate)" Icon="door-open"
+                     Hint="@($"{k.NightsSold} nights sold")" />
+        </div>
+        <div class="col-6 col-xl-3">
+            <KpiCard Label="Revenue" Value="@ManagerFormat.Money(k.Revenue)" Icon="cash-coin"
+                     Hint="@($"Average rate {ManagerFormat.Money(k.AverageDailyRate)}")" />
+        </div>
+        <div class="col-6 col-xl-3">
+            <KpiCard Label="Bookings" Value="@k.Bookings.ToString()" Icon="calendar-check"
+                     Hint="Check-ins in this period" />
+        </div>
+        <div class="col-6 col-xl-3">
+            <KpiCard Label="Cancellations" Value="@k.Cancellations.ToString()" Icon="x-circle"
+                     Hint="@($"{ManagerFormat.Percent(k.CancellationRate)} of reservations")" />
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6">Revenue</h2>
+                    <LineChart Title="Revenue per period" Labels="@(_report.Rows.Select(r => r.Label).ToList())"
+                               Values="@(_report.Rows.Select(r => (double)r.Revenue).ToList())"
+                               ValueFormat="@(v => ManagerFormat.Short(v))" />
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6">Occupancy rate</h2>
+                    <BarChart Title="Occupancy per period" Labels="@(_report.Rows.Select(r => r.Label).ToList())"
+                              Values="@(_report.Rows.Select(r => r.OccupancyRate).ToList())"
+                              ValueFormat="@(v => ManagerFormat.Number(v, "0") + "%")" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6">Most booked room types</h2>
+                    <DonutChart Title="Nights sold per room type"
+                                Slices="@(_report.RoomTypes.Select(t => new ChartSlice(t.RoomType, t.NightsSold)).ToList())" />
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h2 class="h6 mb-0">Latest reservations</h2>
+                        <a href="/manager/reservations" class="small">See all</a>
+                    </div>
+                    @if (_latest is null || _latest.Items.Count == 0)
+                    {
+                        <p class="text-secondary mb-0">No reservation yet.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr><th>Reference</th><th>Guest</th><th>Check-in</th><th>Status</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var r in _latest.Items)
+                                    {
+                                        <tr>
+                                            <td>@r.Reference</td>
+                                            <td>@r.GuestName</td>
+                                            <td>@ManagerFormat.Date(r.CheckIn)</td>
+                                            <td><StatusBadge Value="r.Status" /></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private enum DashboardPeriod { Week, Month, Year, Custom }
+
+    private DashboardPeriod _period = DashboardPeriod.Month;
+    private DateTime _from;
+    private DateTime _to;
+    private HotelReport? _report;
+    private PagedResult<ManagerReservationRow>? _latest;
+
+    protected override Task OnHotelChangedAsync() => LoadAsync();
+
+    private async Task ChangePeriodAsync()
+    {
+        Error = null;
+        await RunAsync(LoadAsync);
+    }
+
+    private async Task LoadAsync()
+    {
+        ApplyPeriod();
+        _report = await ReportService.GetReportAsync(HotelId, new ReportRequest(_from, _to));
+        _latest = await ReservationService.GetPageAsync(HotelId,
+            new ReservationQuery(Sort: ReservationSort.Booked, Descending: true, PageSize: 5));
+    }
+
+    private void ApplyPeriod()
+    {
+        var today = Clock.GetLocalNow().Date;
+        switch (_period)
+        {
+            case DashboardPeriod.Week:
+                _from = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+                _to = _from.AddDays(6);
+                break;
+            case DashboardPeriod.Month:
+                _from = new DateTime(today.Year, today.Month, 1);
+                _to = _from.AddMonths(1).AddDays(-1);
+                break;
+            case DashboardPeriod.Year:
+                _from = new DateTime(today.Year, 1, 1);
+                _to = new DateTime(today.Year, 12, 31);
+                break;
+            default:
+                if (_from == default)
+                {
+                    _from = new DateTime(today.Year, today.Month, 1);
+                    _to = _from.AddMonths(1).AddDays(-1);
+                }
+
+                break;
+        }
+    }
+
+    private async Task ExportAsync()
+    {
+        await RunAsync(async () =>
+        {
+            var csv = await ReportService.ExportCsvAsync(HotelId, new ReportRequest(_from, _to));
+            await ManagerFormat.DownloadTextAsync(JS, $"hotel-report-{_from:yyyyMMdd}-{_to:yyyyMMdd}.csv", csv);
+        });
+    }
+}

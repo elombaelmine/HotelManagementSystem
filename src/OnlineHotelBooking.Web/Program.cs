@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using OnlineHotelBooking.Application;
+using OnlineHotelBooking.Application.Interfaces;
 using OnlineHotelBooking.Domain.Entities;
 using OnlineHotelBooking.Infrastructure;
 using OnlineHotelBooking.Infrastructure.Data;
@@ -18,6 +19,8 @@ builder.Services.AddApplication();
 
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<AuthenticationStateProvider, RevalidatingUserStateProvider>();
+builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+builder.Services.AddScoped<ManagerHotelSelection>();
 
 var app = builder.Build();
 

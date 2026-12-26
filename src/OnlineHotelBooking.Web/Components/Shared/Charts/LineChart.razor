@@ -1,0 +1,66 @@
+@using System.Globalization
+@* A line chart drawn with SVG, no JavaScript library.
+   <LineChart Labels="labels" Values="values" ValueFormat="v => ManagerFormat.Short(v)" Title="Revenue" /> *@
+
+@if (Values.Count == 0)
+{
+    <p class="text-secondary mb-0">No data for this period.</p>
+}
+else
+{
+    var max = NiceMax();
+    <svg viewBox="0 0 @W @H" class="w-100" role="img" aria-label="@Title">
+        @for (var g = 0; g <= 4; g++)
+        {
+            var y = Y(max * g / 4, max);
+            <line x1="@F(Left)" y1="@F(y)" x2="@F(W - Right)" y2="@F(y)" stroke="#E5E7EB" stroke-width="1" />
+            <g><text x="@F(Left - 6)" y="@F(y + 4)" text-anchor="end" font-size="11" fill="#6B7280">@ValueFormat(max * g / 4)</text></g>
+        }
+        <polyline points="@Points(max)" fill="none" stroke="#1E5EFF" stroke-width="2.5" stroke-linejoin="round" />
+        @for (var i = 0; i < Values.Count; i++)
+        {
+            var index = i;
+            <circle cx="@F(X(index))" cy="@F(Y(Values[index], max))" r="4" fill="#1E5EFF">
+                <title>@Labels[index]: @ValueFormat(Values[index])</title>
+            </circle>
+        }
+        @for (var i = 0; i < Labels.Count; i += LabelStep)
+        {
+            var index = i;
+            <g><text x="@F(X(index))" y="@F(H - 12)" text-anchor="middle" font-size="11" fill="#6B7280">@Labels[index]</text></g>
+        }
+    </svg>
+}
+
+@code {
+    private const double W = 600, H = 240, Left = 56, Right = 16, Top = 16, Bottom = 36;
+
+    [Parameter, EditorRequired] public IReadOnlyList<string> Labels { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<double> Values { get; set; } = [];
+    [Parameter] public string Title { get; set; } = "Chart";
+    [Parameter] public Func<double, string> ValueFormat { get; set; } = v => v.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private int LabelStep => Math.Max(1, (int)Math.Ceiling(Labels.Count / 8.0));
+
+    private static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private double NiceMax()
+    {
+        var max = Values.Max();
+        if (max <= 0)
+        {
+            return 1;
+        }
+
+        var step = Math.Pow(10, Math.Floor(Math.Log10(max))) / 2;
+        return Math.Ceiling(max / step) * step;
+    }
+
+    private double X(int index) =>
+        Values.Count == 1 ? Left + (W - Left - Right) / 2 : Left + (W - Left - Right) * index / (Values.Count - 1);
+
+    private static double Y(double value, double max) => Top + (H - Top - Bottom) * (1 - value / max);
+
+    private string Points(double max) =>
+        string.Join(' ', Values.Select((v, i) => F(X(i)) + "," + F(Y(v, max))));
+}

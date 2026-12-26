@@ -1,0 +1,21 @@
+@* A number with its label: <KpiCard Label="Occupancy rate" Value="78%" Icon="door-open" Hint="..." /> *@
+<div class="card kpi-card h-100">
+    <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="text-secondary small">@Label</span>
+            <i class="bi bi-@Icon kpi-icon" aria-hidden="true"></i>
+        </div>
+        <p class="kpi-value mb-0">@Value</p>
+        @if (!string.IsNullOrEmpty(Hint))
+        {
+            <p class="text-secondary small mb-0 mt-1">@Hint</p>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Value { get; set; } = string.Empty;
+    [Parameter] public string Icon { get; set; } = "graph-up";
+    [Parameter] public string? Hint { get; set; }
+}

@@ -1,6 +1,350 @@
 @page "/manager/seasonal-prices"
+@inject ISeasonalPriceService PriceService
+@inject IRoomTypeService RoomTypeService
+@inject TimeProvider Clock
 
-<ScreenPlaceholder Title="Seasonal prices"
-                   Goal="Set prices by room type and period."
-                   Requirements="FR-10"
-                   Screen="25" />
+<PageTitle>Seasonal prices - StayEase</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <h1 class="h3 mb-0">Seasonal prices</h1>
+    <div class="d-flex flex-wrap align-items-center gap-3">
+        <HotelPicker HotelSelected="HotelSelectedAsync" />
+        @if (HotelId > 0)
+        {
+            <button type="button" class="btn btn-primary" @onclick="OpenCreate" disabled="@(_types.Count == 0)">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Add price period
+            </button>
+        }
+    </div>
+</div>
+
+@if (Error is not null && !_showForm)
+{
+    <div class="alert alert-danger" role="alert">@Error</div>
+}
+
+@if (Notice is not null)
+{
+    <div class="alert alert-success" role="status">@Notice</div>
+}
+
+@if (HotelId > 0 && _types.Count == 0)
+{
+    <div class="alert alert-info">Create a room type first, then set its prices.
+        <a href="/manager/room-types">Go to room types</a></div>
+}
+
+@if (HotelId > 0 && _types.Count > 0)
+{
+    <p class="text-secondary">
+        Outside every period the base price of the room type applies. Periods of the same room type cannot overlap.
+        The weekend price, when set, applies to Friday and Saturday nights.
+    </p>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label" for="filter-type">Room type</label>
+                    <select id="filter-type" class="form-select" @bind="_filterTypeId" @bind:after="ReloadAsync">
+                        <option value="">All room types</option>
+                        @foreach (var t in _types)
+                        {
+                            <option value="@t.Id">@t.Name</option>
+                        }
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (_rows.Count == 0)
+    {
+        <div class="card mb-4"><div class="card-body text-secondary">No price period yet. Use "Add price period" to create one.</div></div>
+    }
+    else
+    {
+        <div class="card mb-4">
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Room type</th><th>From</th><th>To</th>
+                            <th class="text-end">Base price</th><th class="text-end">Period price</th><th class="text-end">Weekend price</th>
+                            <th><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _rows)
+                        {
+                            var row = item;
+                            <tr>
+                                <td class="fw-semibold">@row.RoomTypeName</td>
+                                <td>@ManagerFormat.Date(row.StartDate)</td>
+                                <td>@ManagerFormat.Date(row.EndDate)</td>
+                                <td class="text-end text-secondary">@ManagerFormat.Money(row.BasePrice)</td>
+                                <td class="text-end">@ManagerFormat.Money(row.Price)</td>
+                                <td class="text-end">@(row.WeekendPrice is { } weekend ? ManagerFormat.Money(weekend) : "-")</td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" aria-label="Edit period of @row.RoomTypeName" @onclick="() => OpenEdit(row)">
+                                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete period of @row.RoomTypeName" @onclick="() => AskDelete(row)">
+                                        <i class="bi bi-trash" aria-hidden="true"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    <div class="card">
+        <div class="card-body">
+            <h2 class="h5">Price preview</h2>
+            <p class="text-secondary small">Check what a guest would pay for a stay, night by night.</p>
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label" for="pv-type">Room type</label>
+                    <select id="pv-type" class="form-select" @bind="_previewTypeId">
+                        @foreach (var t in _types)
+                        {
+                            <option value="@t.Id">@t.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="pv-in">Check-in</label>
+                    <input id="pv-in" type="date" class="form-control" @bind="_previewIn" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="pv-out">Check-out</label>
+                    <input id="pv-out" type="date" class="form-control" @bind="_previewOut" />
+                </div>
+                <div class="col-md-2">
+                    <button type="button" class="btn btn-primary w-100" @onclick="PreviewAsync">Calculate</button>
+                </div>
+            </div>
+
+            @if (_preview is not null)
+            {
+                <div class="table-responsive mt-3">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Night</th><th>Price type</th><th class="text-end">Price</th></tr></thead>
+                        <tbody>
+                            @foreach (var night in _preview.Details)
+                            {
+                                <tr>
+                                    <td>@night.Night.ToString("ddd dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)</td>
+                                    <td>@night.Source</td>
+                                    <td class="text-end">@ManagerFormat.Money(night.Price)</td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr class="fw-bold">
+                                <td colspan="2">Total for @_preview.Nights night(s)</td>
+                                <td class="text-end">@ManagerFormat.Money(_preview.Total)</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<Modal Show="_showForm" Drawer="true" Title="@(_editingId is null ? "Add price period" : "Edit price period")" OnClose="CloseForm">
+    <ChildContent>
+        @if (Error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@Error</div>
+        }
+        <EditForm id="price-form" Model="_input" OnValidSubmit="SaveAsync">
+            <DataAnnotationsValidator />
+            <div class="mb-3">
+                <label class="form-label" for="sp-type">Room type</label>
+                <InputSelect id="sp-type" class="form-select" @bind-Value="_input.RoomTypeId">
+                    <option value="0">Choose a room type</option>
+                    @foreach (var t in _types)
+                    {
+                        <option value="@t.Id">@t.Name</option>
+                    }
+                </InputSelect>
+                <ValidationMessage For="() => _input.RoomTypeId" />
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-6">
+                    <label class="form-label" for="sp-start">From</label>
+                    <InputDate id="sp-start" class="form-control" @bind-Value="_input.StartDate" />
+                    <ValidationMessage For="() => _input.StartDate" />
+                </div>
+                <div class="col-6">
+                    <label class="form-label" for="sp-end">To (included)</label>
+                    <InputDate id="sp-end" class="form-control" @bind-Value="_input.EndDate" />
+                    <ValidationMessage For="() => _input.EndDate" />
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="sp-price">Price per night (FCFA)</label>
+                <InputNumber id="sp-price" class="form-control" @bind-Value="_input.Price" />
+                <ValidationMessage For="() => _input.Price" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="sp-weekend">Weekend price (FCFA, optional)</label>
+                <InputNumber id="sp-weekend" class="form-control" @bind-Value="_input.WeekendPrice" />
+                <div class="form-text">Applies to Friday and Saturday nights. Leave empty to use the period price.</div>
+                <ValidationMessage For="() => _input.WeekendPrice" />
+            </div>
+        </EditForm>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-primary" @onclick="CloseForm">Cancel</button>
+        <button type="submit" form="price-form" class="btn btn-primary">Save</button>
+    </Footer>
+</Modal>
+
+<Modal Show="_deleting is not null" Danger="true" Title="Delete this price period?" OnClose="CancelDelete">
+    <ChildContent>
+        @if (Error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@Error</div>
+        }
+        <p class="mb-0">
+            The period <strong>@(_deleting is null ? "" : $"{ManagerFormat.Date(_deleting.StartDate)} to {ManagerFormat.Date(_deleting.EndDate)}")</strong>
+            of <strong>@_deleting?.RoomTypeName</strong> will be deleted. The base price will apply again.
+        </p>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-primary" @onclick="CancelDelete">Keep it</button>
+        <button type="button" class="btn btn-danger" @onclick="ConfirmDeleteAsync">Yes, delete</button>
+    </Footer>
+</Modal>
+
+@code {
+    private IReadOnlyList<RoomTypeOption> _types = [];
+    private IReadOnlyList<SeasonalPriceRow> _rows = [];
+    private int? _filterTypeId;
+
+    private bool _showForm;
+    private int? _editingId;
+    private SeasonalPriceInput _input = new();
+    private SeasonalPriceRow? _deleting;
+
+    private int _previewTypeId;
+    private DateTime _previewIn;
+    private DateTime _previewOut;
+    private PricePreview? _preview;
+
+    protected override async Task OnHotelChangedAsync()
+    {
+        _filterTypeId = null;
+        _preview = null;
+        _types = await RoomTypeService.GetOptionsAsync(HotelId);
+        _previewTypeId = _types.Count > 0 ? _types[0].Id : 0;
+        _previewIn = Clock.GetLocalNow().Date;
+        _previewOut = _previewIn.AddDays(3);
+        await LoadAsync();
+    }
+
+    private Task ReloadAsync() => RunAsync(LoadAsync);
+
+    private async Task LoadAsync() => _rows = await PriceService.GetAllAsync(HotelId, _filterTypeId);
+
+    private async Task PreviewAsync()
+    {
+        Error = null;
+        _preview = null;
+        await RunAsync(async () => _preview = await PriceService.PreviewAsync(HotelId, _previewTypeId, _previewIn, _previewOut));
+    }
+
+    private void OpenCreate()
+    {
+        Error = null;
+        Notice = null;
+        _editingId = null;
+        var today = Clock.GetLocalNow().Date;
+        _input = new SeasonalPriceInput
+        {
+            RoomTypeId = _filterTypeId ?? (_types.Count == 1 ? _types[0].Id : 0),
+            StartDate = today,
+            EndDate = today.AddDays(30)
+        };
+        _showForm = true;
+    }
+
+    private void OpenEdit(SeasonalPriceRow row)
+    {
+        Error = null;
+        Notice = null;
+        _editingId = row.Id;
+        _input = new SeasonalPriceInput
+        {
+            RoomTypeId = row.RoomTypeId,
+            StartDate = row.StartDate,
+            EndDate = row.EndDate,
+            Price = row.Price,
+            WeekendPrice = row.WeekendPrice
+        };
+        _showForm = true;
+    }
+
+    private void CloseForm()
+    {
+        _showForm = false;
+        Error = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        Error = null;
+        var wasNew = _editingId is null;
+        var saved = await RunAsync(async () =>
+        {
+            await PriceService.SaveAsync(HotelId, _editingId, _input);
+            await LoadAsync();
+        });
+        if (saved)
+        {
+            _showForm = false;
+            _preview = null;
+            Notice = wasNew ? "Price period added." : "Price period updated.";
+        }
+    }
+
+    private void AskDelete(SeasonalPriceRow row)
+    {
+        Error = null;
+        Notice = null;
+        _deleting = row;
+    }
+
+    private void CancelDelete()
+    {
+        _deleting = null;
+        Error = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_deleting is null)
+        {
+            return;
+        }
+
+        var target = _deleting;
+        var deleted = await RunAsync(async () =>
+        {
+            await PriceService.DeleteAsync(HotelId, target.Id);
+            await LoadAsync();
+        });
+        if (deleted)
+        {
+            _deleting = null;
+            _preview = null;
+            Notice = "Price period deleted.";
+        }
+    }
+}

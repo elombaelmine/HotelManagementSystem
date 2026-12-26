@@ -1,6 +1,281 @@
 @page "/manager/services"
+@inject IExtraServiceService ExtraServices
 
-<ScreenPlaceholder Title="Extra services"
-                   Goal="Catalogue of paid services and their prices."
-                   Requirements="FR-35"
-                   Screen="26" />
+<PageTitle>Additional services - StayEase</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <h1 class="h3 mb-0">Additional services</h1>
+    <div class="d-flex flex-wrap align-items-center gap-3">
+        <HotelPicker HotelSelected="HotelSelectedAsync" />
+        @if (HotelId > 0)
+        {
+            <button type="button" class="btn btn-primary" @onclick="OpenCreate">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Add service
+            </button>
+        }
+    </div>
+</div>
+
+@if (Error is not null && !_showForm)
+{
+    <div class="alert alert-danger" role="alert">@Error</div>
+}
+
+@if (Notice is not null)
+{
+    <div class="alert alert-success" role="status">@Notice</div>
+}
+
+@if (HotelId > 0)
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-6">
+                    <label class="form-label" for="search">Search</label>
+                    <input id="search" class="form-control" placeholder="Name or description" @bind="_search" @bind:after="ReloadAsync" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="active">Show</label>
+                    <select id="active" class="form-select" @bind="_active" @bind:after="ReloadAsync">
+                        <option value="">All services</option>
+                        <option value="true">Active only</option>
+                        <option value="false">Inactive only</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (_result is null || _result.Items.Count == 0)
+    {
+        <div class="card"><div class="card-body text-secondary">No service found. Use "Add service" to create one (breakfast, laundry, spa...).</div></div>
+    }
+    else
+    {
+        <div class="card">
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr><th>Service</th><th>Description</th><th class="text-end">Price</th><th class="text-end">Used</th><th>Active</th><th><span class="visually-hidden">Actions</span></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _result.Items)
+                        {
+                            var row = item;
+                            <tr>
+                                <td class="fw-semibold"><i class="bi bi-@IconFor(row.Name) text-primary me-2" aria-hidden="true"></i>@row.Name</td>
+                                <td class="text-secondary">@row.Description</td>
+                                <td class="text-end">@ManagerFormat.Money(row.UnitPrice)</td>
+                                <td class="text-end">@row.TimesUsed</td>
+                                <td>
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" role="switch"
+                                               aria-label="@row.Name is active" checked="@row.IsActive"
+                                               @onchange="e => ToggleAsync(row, (bool)(e.Value ?? false))" />
+                                    </div>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" aria-label="Edit @row.Name" @onclick="() => OpenEdit(row)">
+                                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete @row.Name" @onclick="() => AskDelete(row)">
+                                        <i class="bi bi-trash" aria-hidden="true"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <p class="text-secondary small mt-2 mb-0">@_result.TotalCount service(s)</p>
+        <Pager Page="_result.Page" TotalPages="_result.TotalPages" PageChanged="LoadPageAsync" />
+    }
+}
+
+<Modal Show="_showForm" Drawer="true" Title="@(_editingId is null ? "Add service" : "Edit service")" OnClose="CloseForm">
+    <ChildContent>
+        @if (Error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@Error</div>
+        }
+        <EditForm id="service-form" Model="_input" OnValidSubmit="SaveAsync">
+            <DataAnnotationsValidator />
+            <div class="mb-3">
+                <label class="form-label" for="svc-name">Name</label>
+                <InputText id="svc-name" class="form-control" @bind-Value="_input.Name" />
+                <ValidationMessage For="() => _input.Name" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="svc-price">Price (FCFA)</label>
+                <InputNumber id="svc-price" class="form-control" @bind-Value="_input.UnitPrice" />
+                <ValidationMessage For="() => _input.UnitPrice" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="svc-description">Description</label>
+                <InputTextArea id="svc-description" class="form-control" rows="3" @bind-Value="_input.Description" />
+                <ValidationMessage For="() => _input.Description" />
+            </div>
+            <div class="form-check form-switch">
+                <InputCheckbox id="svc-active" class="form-check-input" role="switch" @bind-Value="_input.IsActive" />
+                <label class="form-check-label" for="svc-active">Available to guests</label>
+            </div>
+        </EditForm>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-primary" @onclick="CloseForm">Cancel</button>
+        <button type="submit" form="service-form" class="btn btn-primary">Save</button>
+    </Footer>
+</Modal>
+
+<Modal Show="_deleting is not null" Danger="true" Title="Delete this service?" OnClose="CancelDelete">
+    <ChildContent>
+        @if (Error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@Error</div>
+        }
+        <p class="mb-0">You are about to delete <strong>@_deleting?.Name</strong>. This cannot be undone.</p>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-primary" @onclick="CancelDelete">Keep it</button>
+        <button type="button" class="btn btn-danger" @onclick="ConfirmDeleteAsync">Yes, delete</button>
+    </Footer>
+</Modal>
+
+@code {
+    private PagedResult<ExtraServiceRow>? _result;
+    private string? _search;
+    private bool? _active;
+    private int _page = 1;
+
+    private bool _showForm;
+    private int? _editingId;
+    private ExtraServiceInput _input = new();
+    private ExtraServiceRow? _deleting;
+
+    protected override Task OnHotelChangedAsync()
+    {
+        _page = 1;
+        return LoadAsync();
+    }
+
+    private Task ReloadAsync()
+    {
+        _page = 1;
+        return RunAsync(LoadAsync);
+    }
+
+    private Task LoadPageAsync(int page)
+    {
+        _page = page;
+        return RunAsync(LoadAsync);
+    }
+
+    private async Task LoadAsync()
+    {
+        _result = await ExtraServices.GetPageAsync(HotelId, new ExtraServiceQuery(_search, _active, _page));
+        _page = _result.Page;
+    }
+
+    private void OpenCreate()
+    {
+        Error = null;
+        Notice = null;
+        _editingId = null;
+        _input = new ExtraServiceInput();
+        _showForm = true;
+    }
+
+    private void OpenEdit(ExtraServiceRow row)
+    {
+        Error = null;
+        Notice = null;
+        _editingId = row.Id;
+        _input = new ExtraServiceInput
+        {
+            Name = row.Name,
+            Description = row.Description,
+            UnitPrice = row.UnitPrice,
+            IsActive = row.IsActive
+        };
+        _showForm = true;
+    }
+
+    private void CloseForm()
+    {
+        _showForm = false;
+        Error = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        Error = null;
+        var wasNew = _editingId is null;
+        var saved = await RunAsync(async () =>
+        {
+            await ExtraServices.SaveAsync(HotelId, _editingId, _input);
+            await LoadAsync();
+        });
+        if (saved)
+        {
+            _showForm = false;
+            Notice = wasNew ? "Service added." : "Service updated.";
+        }
+    }
+
+    private async Task ToggleAsync(ExtraServiceRow row, bool isActive)
+    {
+        Error = null;
+        Notice = null;
+        await RunAsync(async () =>
+        {
+            await ExtraServices.SetActiveAsync(HotelId, row.Id, isActive);
+            await LoadAsync();
+        });
+    }
+
+    private void AskDelete(ExtraServiceRow row)
+    {
+        Error = null;
+        Notice = null;
+        _deleting = row;
+    }
+
+    private void CancelDelete()
+    {
+        _deleting = null;
+        Error = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_deleting is null)
+        {
+            return;
+        }
+
+        var target = _deleting;
+        var deleted = await RunAsync(async () =>
+        {
+            await ExtraServices.DeleteAsync(HotelId, target.Id);
+            await LoadAsync();
+        });
+        if (deleted)
+        {
+            _deleting = null;
+            Notice = "Service deleted.";
+        }
+    }
+
+    private static string IconFor(string name)
+    {
+        var n = name.ToLowerInvariant();
+        if (n.Contains("breakfast") || n.Contains("restaurant") || n.Contains("dinner") || n.Contains("lunch")) return "cup-hot";
+        if (n.Contains("laundry")) return "basket";
+        if (n.Contains("spa") || n.Contains("massage")) return "flower1";
+        if (n.Contains("transfer") || n.Contains("shuttle") || n.Contains("taxi")) return "car-front";
+        if (n.Contains("minibar") || n.Contains("bar")) return "cup-straw";
+        return "bag-plus";
+    }
+}
