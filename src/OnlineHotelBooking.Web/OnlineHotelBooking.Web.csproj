@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -7,6 +7,10 @@
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
     <UserSecretsId>online-hotel-booking-web</UserSecretsId>
   </PropertyGroup>
+
+  <ItemGroup>
+
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\OnlineHotelBooking.Application\OnlineHotelBooking.Application.csproj" />
