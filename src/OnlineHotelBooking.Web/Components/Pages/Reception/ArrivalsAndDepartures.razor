@@ -1,10 +1,153 @@
+@page "/reception"
+
 @using OnlineHotelBooking.Application.Reception
+@using OnlineHotelBooking.Application.Interfaces
 @using Microsoft.AspNetCore.Components.Authorization
 @using System.Security.Claims
-@using OnlineHotelBooking.Application.Interfaces
 
 @inject IReceptionistService ReceptionistService
 @inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Arrivals & Departures | StayEase</PageTitle>
+
+<div class="container-fluid py-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3>Arrivals & Departures</h3>
+            <p class="text-muted mb-0">
+                Manage today's guest arrivals and departures.
+            </p>
+        </div>
+
+        <button class="btn btn-outline-primary"
+                @onclick="RefreshDashboardAsync"
+                disabled="@isLoading">
+            <i class="bi bi-arrow-clockwise"></i>
+            Refresh
+        </button>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2">Loading reservations...</p>
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger">
+            @errorMessage
+        </div>
+    }
+    else
+    {
+        <div class="mb-4">
+            <input class="form-control"
+                   type="search"
+                   placeholder="Search guest name or reservation reference..."
+                   @bind="searchText"
+                   @bind:event="oninput" />
+        </div>
+
+        <div class="row g-4">
+
+            <div class="col-12 col-xl-6">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-white py-3">
+                        <h5 class="mb-0">
+                            <i class="bi bi-box-arrow-in-right text-success"></i>
+                            Today's Arrivals
+                            <span class="badge bg-success ms-2">
+                                @FilteredArrivals.Count
+                            </span>
+                        </h5>
+                    </div>
+
+                    <div class="card-body">
+                        @if (FilteredArrivals.Count == 0)
+                        {
+                            <p class="text-muted text-center py-3 mb-0">
+                                No arrivals found.
+                            </p>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle">
+                                    <thead>
+                                        <tr>
+                                            <th>Guest</th>
+                                            <th>Reference</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var reservation in FilteredArrivals)
+                                        {
+                                            <tr>
+                                                <td>@reservation.GuestName</td>
+                                                <td>@reservation.Reference</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-xl-6">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-white py-3">
+                        <h5 class="mb-0">
+                            <i class="bi bi-box-arrow-right text-warning"></i>
+                            Today's Departures
+                            <span class="badge bg-warning text-dark ms-2">
+                                @FilteredDepartures.Count
+                            </span>
+                        </h5>
+                    </div>
+
+                    <div class="card-body">
+                        @if (FilteredDepartures.Count == 0)
+                        {
+                            <p class="text-muted text-center py-3 mb-0">
+                                No departures found.
+                            </p>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle">
+                                    <thead>
+                                        <tr>
+                                            <th>Guest</th>
+                                            <th>Reference</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var reservation in FilteredDepartures)
+                                        {
+                                            <tr>
+                                                <td>@reservation.GuestName</td>
+                                                <td>@reservation.Reference</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    }
+
+</div>
+
 @code {
     private ReceptionistDashboardDto? dashboard;
 
@@ -28,9 +171,9 @@
             return items.ToList();
 
         return items.Where(r =>
-            r.GuestName.Contains(
+            (r.GuestName ?? string.Empty).Contains(
                 searchText, StringComparison.OrdinalIgnoreCase) ||
-            r.Reference.Contains(
+            (r.Reference ?? string.Empty).Contains(
                 searchText, StringComparison.OrdinalIgnoreCase))
             .ToList();
     }
