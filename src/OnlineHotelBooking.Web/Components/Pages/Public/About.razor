@@ -1,0 +1,123 @@
+﻿@page "/about"
+@inject IHotelCatalogService Catalog
+@inject ISettingsService Settings
+
+<PageTitle>About - StayEase</PageTitle>
+
+<section class="hero hero-small">
+    <div class="container">
+        <h1>About StayEase</h1>
+        <p>One hotel group, one simple way to book.</p>
+    </div>
+</section>
+
+<section class="row align-items-center g-4 mb-5">
+    <div class="col-lg-6">
+        <h2 class="h4">Who we are</h2>
+        <p class="mb-0">
+            StayEase brings the hotels of one group together on a single website. You can compare rooms,
+            see what is really free for your dates, and book your stay in FCFA.
+            @if (contacts.Count > 0)
+            {
+                <text>Today you can stay with us in @CitiesText.</text>
+            }
+        </p>
+    </div>
+    <div class="col-lg-6">
+        <img class="photo rounded-4" src="@Assets["images/lobby.jpg"]" alt="The lobby of a hotel" />
+    </div>
+</section>
+
+<section class="mb-5">
+    <h2 class="h4 mb-3">How it works</h2>
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-4">
+        <div class="col"><InfoCard Icon="search" Title="Search a city and dates" Note="Step 1">Choose your destination, your dates and the number of guests.</InfoCard></div>
+        <div class="col"><InfoCard Icon="door-open" Title="Choose your room" Note="Step 2">Compare the rooms, their equipment and the price of your stay.</InfoCard></div>
+        <div class="col"><InfoCard Icon="credit-card" Title="Book and pay online" Note="Step 3">Log in, check the summary and confirm your reservation.</InfoCard></div>
+        <div class="col"><InfoCard Icon="key" Title="Enjoy your stay" Note="Step 4">Give your booking reference at the reception.</InfoCard></div>
+    </div>
+</section>
+
+<section class="mb-5">
+    <h2 class="h4 mb-3">Our values</h2>
+    <div class="row row-cols-1 row-cols-md-3 g-4">
+        <div class="col"><InfoCard Icon="receipt" Title="Clear prices">You see the price per night, the taxes and the total before you book.</InfoCard></div>
+        <div class="col"><InfoCard Icon="calendar-check" Title="Flexible cancellation">Cancel without a fee until @freeHours hours before your check-in day.</InfoCard></div>
+        <div class="col"><InfoCard Icon="patch-check" Title="Real reviews">Only guests who completed a stay can write a review.</InfoCard></div>
+    </div>
+</section>
+
+<section class="row g-4 mb-5">
+    <div class="col-lg-4">
+        <h2 class="h4">Frequently asked questions</h2>
+        <p class="text-secondary">Quick answers about booking, changing or cancelling a stay.</p>
+    </div>
+    <div class="col-lg-8">
+        <details class="faq" open>
+            <summary>Do I need an account to book?</summary>
+            <p>You can search and compare without an account. You need one to book, so that you can find your reservations and invoices again.</p>
+        </details>
+        <details class="faq">
+            <summary>How do I cancel a reservation?</summary>
+            <p>Log in, open "My bookings" and choose the reservation. It is free until @freeHours hours before your check-in day. After that, the fee is @Formats.Percent(feePercent / 100) of the total price.</p>
+        </details>
+        <details class="faq">
+            <summary>Can I change my dates?</summary>
+            <p>Yes, in "My bookings", if a room is free for the new dates. The price is calculated again.</p>
+        </details>
+        <details class="faq">
+            <summary>How can I pay?</summary>
+            <p>You pay online when you book. The payment is simulated: no real money is taken, and card numbers are never stored.</p>
+        </details>
+    </div>
+</section>
+
+<section class="mb-5">
+    <h2 class="h4 mb-3">Contact our hotels</h2>
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+        @foreach (var hotel in contacts)
+        {
+            <div class="col">
+                <div class="card h-100">
+                    <address class="card-body mb-0">
+                        <h3 class="h6">@hotel.Name</h3>
+                        <div><i class="bi bi-geo-alt text-primary" aria-hidden="true"></i> @hotel.Address, @hotel.City</div>
+                        <div><i class="bi bi-telephone text-primary" aria-hidden="true"></i> <a href="tel:@hotel.PhoneNumber.Replace(" ", "")">@hotel.PhoneNumber</a></div>
+                        <div><i class="bi bi-envelope text-primary" aria-hidden="true"></i> <a href="mailto:@hotel.Email">@hotel.Email</a></div>
+                    </address>
+                </div>
+            </div>
+        }
+    </div>
+</section>
+
+<section class="call-out">
+    <div>
+        <h2 class="h5 mb-1">Ready to book your stay?</h2>
+        <p class="mb-0 text-secondary">See the rooms that are free in our hotels.</p>
+    </div>
+    <a class="btn btn-primary" href="/hotels">Find a hotel</a>
+</section>
+
+@code {
+    private IReadOnlyList<HotelContact> contacts = [];
+    private int freeHours;
+    private decimal feePercent;
+
+    private string CitiesText
+    {
+        get
+        {
+            var cities = contacts.Select(c => c.City).Distinct().ToList();
+            return cities.Count == 1 ? cities[0] : $"{string.Join(", ", cities.SkipLast(1))} and {cities[^1]}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        contacts = await Catalog.GetContactsAsync();
+        var settings = await Settings.GetAsync();
+        freeHours = settings.FreeCancellationHours;
+        feePercent = settings.CancelFeePercent;
+    }
+}

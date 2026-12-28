@@ -1,6 +1,166 @@
 @page "/signup"
+@using Microsoft.AspNetCore.Identity
+@using OnlineHotelBooking.Domain.Entities
+@using CustomerAccount = OnlineHotelBooking.Domain.Entities.Customer
+@layout AuthLayout
+@attribute [ExcludeFromInteractiveRouting]
+@inject UserManager<ApplicationUser> UserManager
+@inject SignInManager<ApplicationUser> SignInManager
+@inject NavigationManager Navigation
+@inject TimeProvider Clock
 
-<ScreenPlaceholder Title="Sign up"
-                   Goal="Create a customer account, then log in."
-                   Requirements="FR-02"
-                   Screen="5" />
+<PageTitle>Sign up - StayEase</PageTitle>
+
+<div class="auth-page">
+    <div class="auth-side">
+        <Brand OnDark="true" />
+        <div>
+            <h2>Create your account and manage your bookings easily</h2>
+            <p>Search our hotels, book your stay online and find your invoices in one place.</p>
+        </div>
+        <small>Douala · Yaoundé · Kribi</small>
+    </div>
+    <div class="auth-form">
+        <h1 class="h3 mb-1">Create your account</h1>
+        <p class="text-secondary mb-4">Enter your details to get started with StayEase.</p>
+
+        @if (errors.Count > 0)
+        {
+            <div class="alert alert-danger" role="alert">
+                @foreach (var error in errors)
+                {
+                    <div>@error</div>
+                }
+            </div>
+        }
+
+        <EditForm Model="Input" method="post" OnValidSubmit="SignUpAsync" FormName="signup">
+            <DataAnnotationsValidator />
+
+            <div class="row g-3">
+                <div class="col-sm-6">
+                    <label class="form-label" for="first-name">First name</label>
+                    <InputText id="first-name" class="form-control" autocomplete="given-name" @bind-Value="Input.FirstName" />
+                    <ValidationMessage For="() => Input.FirstName" />
+                </div>
+
+                <div class="col-sm-6">
+                    <label class="form-label" for="last-name">Last name</label>
+                    <InputText id="last-name" class="form-control" autocomplete="family-name" @bind-Value="Input.LastName" />
+                    <ValidationMessage For="() => Input.LastName" />
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label" for="email">Email</label>
+                    <InputText id="email" type="email" class="form-control" autocomplete="username" @bind-Value="Input.Email" />
+                    <ValidationMessage For="() => Input.Email" />
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label" for="phone">Phone number</label>
+                    <InputText id="phone" type="tel" class="form-control" autocomplete="tel" placeholder="+237 ..." @bind-Value="Input.PhoneNumber" />
+                    <ValidationMessage For="() => Input.PhoneNumber" />
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label" for="password">Password</label>
+                    <div class="input-group">
+                        <InputText id="password" type="password" class="form-control" autocomplete="new-password" oninput="showStrength(this)" @bind-Value="Input.Password" />
+                        <button type="button" class="btn btn-outline-primary" aria-label="Show password" onclick="togglePassword(this)"><i class="bi bi-eye" aria-hidden="true"></i></button>
+                    </div>
+                    <div class="strength" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                    <small class="text-secondary">At least 8 characters, with an uppercase letter, a lowercase letter, a number and a symbol</small>
+                    <ValidationMessage For="() => Input.Password" />
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label" for="confirm-password">Confirm password</label>
+                    <InputText id="confirm-password" type="password" class="form-control" autocomplete="new-password" @bind-Value="Input.ConfirmPassword" />
+                    <ValidationMessage For="() => Input.ConfirmPassword" />
+                </div>
+
+                <div class="col-12">
+                    <div class="form-check">
+                        <InputCheckbox id="terms" class="form-check-input" @bind-Value="Input.AcceptTerms" />
+                        <label class="form-check-label" for="terms">I accept the terms</label>
+                    </div>
+                    <ValidationMessage For="() => Input.AcceptTerms" />
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100 mt-4">Create account</button>
+        </EditForm>
+
+        <p class="mt-4 mb-0 text-center">Already have an account? <a href="/login">Log in</a></p>
+    </div>
+</div>
+
+@code {
+    private List<string> errors = [];
+
+    [SupplyParameterFromForm]
+    private SignUpInput Input { get; set; } = default!;
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task SignUpAsync()
+    {
+        var email = Input.Email.Trim();
+        var customer = new CustomerAccount
+        {
+            FirstName = Input.FirstName.Trim(),
+            LastName = Input.LastName.Trim(),
+            UserName = email,
+            Email = email,
+            PhoneNumber = Input.PhoneNumber.Trim(),
+            CreatedAt = Clock.GetUtcNow().UtcDateTime
+        };
+
+        // Identity checks the password rules, hashes the password and saves the account.
+        var result = await UserManager.CreateAsync(customer, Input.Password);
+        if (!result.Succeeded)
+        {
+            errors = result.Errors.Any(e => e.Code.StartsWith("Duplicate"))
+                ? ["This email is already used. Log in instead."]
+                : result.Errors.Select(e => e.Description).ToList();
+            return;
+        }
+
+        // A public form can only ever create customers. Staff accounts are created by the administrator.
+        await UserManager.AddToRoleAsync(customer, Roles.Customer);
+
+        await SignInManager.SignInAsync(customer, isPersistent: false);
+        Navigation.NavigateTo(RoleHome.For([Roles.Customer]));
+    }
+
+    private sealed class SignUpInput
+    {
+        [Required(ErrorMessage = "Enter your first name.")]
+        [StringLength(100, ErrorMessage = "Use 100 characters or fewer.")]
+        public string FirstName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Enter your last name.")]
+        [StringLength(100, ErrorMessage = "Use 100 characters or fewer.")]
+        public string LastName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Enter your email.")]
+        [EmailAddress(ErrorMessage = "Enter a valid email, such as name@example.com.")]
+        [StringLength(256, ErrorMessage = "Use 256 characters or fewer.")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Enter your phone number.")]
+        [Phone(ErrorMessage = "Enter a valid phone number.")]
+        [StringLength(30, ErrorMessage = "Use 30 characters or fewer.")]
+        public string PhoneNumber { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Choose a password.")]
+        public string Password { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Type your password again.")]
+        [Compare(nameof(Password), ErrorMessage = "Passwords do not match.")]
+        public string ConfirmPassword { get; set; } = string.Empty;
+
+        [Range(typeof(bool), "true", "true", ErrorMessage = "Accept the terms to continue.")]
+        public bool AcceptTerms { get; set; }
+    }
+}

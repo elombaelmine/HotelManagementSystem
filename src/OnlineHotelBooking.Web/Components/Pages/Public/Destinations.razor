@@ -1,0 +1,124 @@
+﻿@page "/destinations"
+@inject IHotelCatalogService Catalog
+@inject TimeProvider Clock
+
+<PageTitle>Destinations - StayEase</PageTitle>
+
+<section class="hero hero-small">
+    <div class="container">
+        <h1>Explore our destinations</h1>
+        <p>Find a StayEase hotel in the cities you love.</p>
+        <input type="search" class="form-control form-control-lg hero-search" placeholder="Search a city" aria-label="Search a city"
+               @bind="search" @bind:event="oninput" />
+    </div>
+</section>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-sm @(country == "" ? "btn-primary" : "btn-outline-primary")" @onclick='() => country = ""'>All</button>
+        @foreach (var name in destinations.Select(d => d.Country).Distinct().Order())
+        {
+            <button type="button" class="btn btn-sm @(country == name ? "btn-primary" : "btn-outline-primary")" @onclick="() => country = name">@name</button>
+        }
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <label for="sort" class="text-secondary text-nowrap">Sort by</label>
+        <select id="sort" class="form-select form-select-sm" @bind="sort">
+            <option value="name">Name</option>
+            <option value="hotels">Number of hotels</option>
+            <option value="price">Lowest price</option>
+        </select>
+    </div>
+</div>
+
+@if (!isLoaded)
+{
+    <p class="text-secondary">Loading destinations...</p>
+}
+else if (Shown.Count == 0)
+{
+    <div class="message-page">
+        <i class="bi bi-geo-alt" aria-hidden="true"></i>
+        <h2 class="h4">No destination matches your search</h2>
+        <button type="button" class="btn btn-outline-primary" @onclick="Clear">Clear filters</button>
+    </div>
+}
+else
+{
+    <p class="text-secondary">@Shown.Count @(Shown.Count == 1 ? "destination" : "destinations")</p>
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4">
+        @foreach (var destination in Shown)
+        {
+            <div class="col" @key="destination.City">
+                <article class="card h-100 overflow-hidden">
+                    <HotelPhoto Url="@destination.PhotoUrl" Icon="geo-alt" />
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex justify-content-between">
+                            <h2 class="h5 mb-0">@destination.City</h2>
+                            <span class="badge badge-status badge-info">@destination.HotelCount @(destination.HotelCount == 1 ? "hotel" : "hotels")</span>
+                        </div>
+                        <span class="text-secondary">@destination.Country</span>
+                        <div class="d-flex justify-content-between align-items-end mt-auto pt-3">
+                            <span>
+                                @if (destination.LowestPrice is decimal price)
+                                {
+                                    <small class="text-secondary">from</small> <strong>@Formats.Money(price)</strong> <small class="text-secondary">/ night</small>
+                                }
+                            </span>
+                            <a class="btn btn-primary btn-sm text-nowrap" href="@StayLinks.Search(destination.City, stay)">View hotels</a>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+}
+
+<section class="call-out mt-5">
+    <div>
+        <h2 class="h5 mb-1">Not sure where to go?</h2>
+        <p class="mb-0 text-secondary">See every hotel of the group in one list.</p>
+    </div>
+    <a class="btn btn-primary" href="/hotels">See all hotels</a>
+</section>
+
+@code {
+    private IReadOnlyList<Destination> destinations = [];
+    private bool isLoaded;
+    private string search = "";
+    private string country = "";
+    private string sort = "name";
+    private StaySearch stay = new();
+
+    // The list is short, so it is filtered here without going back to the database.
+    private List<Destination> Shown
+    {
+        get
+        {
+            var found = destinations.Where(d =>
+                (country == "" || d.Country == country) &&
+                d.City.Contains(search.Trim(), StringComparison.CurrentCultureIgnoreCase));
+
+            return (sort switch
+            {
+                "hotels" => found.OrderByDescending(d => d.HotelCount).ThenBy(d => d.City),
+                "price" => found.OrderBy(d => d.LowestPrice ?? decimal.MaxValue).ThenBy(d => d.City),
+                _ => found.OrderBy(d => d.City)
+            }).ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = Clock.GetLocalNow().Date;
+        stay = new StaySearch { CheckIn = today, CheckOut = today.AddDays(1) };
+        destinations = await Catalog.GetDestinationsAsync();
+        isLoaded = true;
+    }
+
+    private void Clear()
+    {
+        search = "";
+        country = "";
+    }
+}

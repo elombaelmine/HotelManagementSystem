@@ -1,0 +1,19 @@
+﻿@* One key figure: <KpiCard Label="Bookings" Value="42" Icon="bi-calendar" /> *@
+
+<div class="card h-100">
+    <div class="card-body">
+        <div class="text-secondary small"><i class="bi @Icon text-primary me-1" aria-hidden="true"></i> @Label</div>
+        <div class="kpi-value">@Value</div>
+        @if (Note is not null)
+        {
+            <small class="text-secondary">@Note</small>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter] public string? Note { get; set; }
+}

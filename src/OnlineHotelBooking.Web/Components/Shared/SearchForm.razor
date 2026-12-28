@@ -1,0 +1,100 @@
+﻿@* City, dates and guests. The Search button opens the results page. *@
+@inject NavigationManager Navigation
+@inject TimeProvider Clock
+
+<form class="card search-form" @onsubmit="Search" @onsubmit:preventDefault>
+    <div class="card-body row g-3 align-items-end">
+        <div class="col-md-6 col-xl-3">
+            <label for="search-city" class="form-label">Destination</label>
+            <select id="search-city" class="form-select" @bind="city">
+                <option value="">All cities</option>
+                @foreach (var name in Cities)
+                {
+                    <option value="@name">@name</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-3 col-xl-2">
+            <label for="search-check-in" class="form-label">Check-in</label>
+            <input id="search-check-in" type="date" class="form-control" min="@DateText(today)" @bind="stay.CheckIn" @bind:after="KeepDatesInOrder" />
+        </div>
+        <div class="col-6 col-md-3 col-xl-2">
+            <label for="search-check-out" class="form-label">Check-out</label>
+            <input id="search-check-out" type="date" class="form-control" min="@DateText(stay.CheckIn.AddDays(1))" @bind="stay.CheckOut" />
+        </div>
+        <div class="col-4 col-md-3 col-xl-1">
+            <label for="search-adults" class="form-label">Adults</label>
+            <input id="search-adults" type="number" class="form-control" min="1" max="@StaySearch.MaxAdults" @bind="stay.Adults" />
+        </div>
+        <div class="col-4 col-md-3 col-xl-1">
+            <label for="search-children" class="form-label">Children</label>
+            <input id="search-children" type="number" class="form-control" min="0" max="@StaySearch.MaxChildren" @bind="stay.Children" />
+        </div>
+        <div class="col-4 col-md-3 col-xl-1">
+            <label for="search-rooms" class="form-label">Rooms</label>
+            <input id="search-rooms" type="number" class="form-control" min="1" max="@StaySearch.MaxRooms" @bind="stay.Rooms" />
+        </div>
+        <div class="col-md-3 col-xl-2">
+            <button type="submit" class="btn btn-primary w-100"><i class="bi bi-search" aria-hidden="true"></i> Search</button>
+        </div>
+        @if (error is not null)
+        {
+            <div class="col-12"><div class="validation-message m-0" role="alert">@error</div></div>
+        }
+    </div>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<string> Cities { get; set; } = [];
+    [Parameter] public string? City { get; set; }
+    [Parameter] public StaySearch? Stay { get; set; }
+
+    private string? city;
+    private StaySearch stay = new();
+    private DateTime today;
+    private string? error;
+
+    protected override void OnInitialized()
+    {
+        today = Clock.GetLocalNow().Date;
+        stay.CheckIn = today;
+        stay.CheckOut = today.AddDays(1);
+    }
+
+    protected override void OnParametersSet()
+    {
+        city = City;
+        if (Stay is not null)
+        {
+            // A copy: the page keeps its own search until the visitor clicks Search.
+            stay = new StaySearch
+            {
+                CheckIn = Stay.CheckIn,
+                CheckOut = Stay.CheckOut,
+                Adults = Stay.Adults,
+                Children = Stay.Children,
+                Rooms = Stay.Rooms
+            };
+        }
+    }
+
+    private void KeepDatesInOrder()
+    {
+        if (stay.CheckOut <= stay.CheckIn)
+        {
+            stay.CheckOut = stay.CheckIn.AddDays(1);
+        }
+    }
+
+    private void Search()
+    {
+        error = stay.GetError(today);
+        if (error is null)
+        {
+            Navigation.NavigateTo(StayLinks.Search(city, stay));
+        }
+    }
+
+    // The browser wants this format in every language.
+    private static string DateText(DateTime date) => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+}

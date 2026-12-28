@@ -1,6 +1,168 @@
 @page "/admin/staff"
+@using System.Security.Claims
+@inject IStaffService Staff
 
-<ScreenPlaceholder Title="Staff accounts"
-                   Goal="List and create staff accounts with a role and a hotel."
-                   Requirements="FR-05, FR-11, FR-31"
-                   Screen="31, 31a" />
+<PageTitle>Staff accounts - StayEase</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 mb-0">Staff accounts</h1>
+    <button type="button" class="btn btn-primary" @onclick="OpenForm">
+        <i class="bi bi-person-plus" aria-hidden="true"></i> Create staff account
+    </button>
+</div>
+
+@if (message is not null)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+@if (showForm)
+{
+    <StaffForm Hotels="hotels" OnSaved="StaffSavedAsync" OnCancel="CloseForm" />
+}
+
+<div class="card mb-3">
+    <div class="card-body row g-3">
+        <div class="col-md-6">
+            <label for="search" class="form-label">Search staff</label>
+            <input id="search" type="search" class="form-control" placeholder="Name or email, then Enter"
+                   @bind="query.Search" @bind:after="ApplyFiltersAsync" />
+        </div>
+        <div class="col-md-3">
+            <label for="role" class="form-label">Role</label>
+            <select id="role" class="form-select" @bind="query.Role" @bind:after="ApplyFiltersAsync">
+                <option value="">All roles</option>
+                <option value="@Roles.Administrator">Administrator</option>
+                <option value="@Roles.HotelManager">Hotel manager</option>
+                <option value="@Roles.Receptionist">Receptionist</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label for="hotel" class="form-label">Assigned hotel</label>
+            <select id="hotel" class="form-select" @bind="query.HotelId" @bind:after="ApplyFiltersAsync">
+                <option value="">All hotels</option>
+                @foreach (var hotel in hotels)
+                {
+                    <option value="@hotel.Id">@hotel.Name</option>
+                }
+            </select>
+        </div>
+    </div>
+</div>
+
+@if (result is null)
+{
+    <p class="text-secondary">Loading staff accounts...</p>
+}
+else if (result.TotalCount == 0)
+{
+    <div class="card">
+        <p class="card-body text-secondary mb-0">No staff account matches these filters.</p>
+    </div>
+}
+else
+{
+    <div class="card overflow-hidden">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4">Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Assigned hotel</th>
+                        <th class="pe-4">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var person in result.Items)
+                    {
+                        <tr @key="person.Id">
+                            <td class="ps-4 fw-semibold">@person.FullName</td>
+                            <td>@person.Email</td>
+                            <td><span class="badge badge-status @RoleNames.Color(person.Role)">@RoleNames.Label(person.Role)</span></td>
+                            <td>@person.HotelNames</td>
+                            <td class="pe-4">
+                                <div class="form-check form-switch d-flex align-items-center gap-2 mb-0">
+                                    <input type="checkbox" class="form-check-input" aria-label="@person.FullName can log in"
+                                           disabled="@(person.Id == currentUserId)"
+                                           checked="@(person.Status == UserStatus.Active)" @onchange="() => ToggleStatusAsync(person)" />
+                                    <StatusBadge Value="person.Status" />
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <p class="text-secondary mt-3 mb-0">Showing @result.Items.Count of @result.TotalCount accounts</p>
+    <Pager Page="result.Page" TotalPages="result.TotalPages" PageChanged="GoToPageAsync" />
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
+
+    private readonly StaffListQuery query = new();
+    private IReadOnlyList<HotelOption> hotels = [];
+    private PagedResult<StaffListItem>? result;
+    private string currentUserId = string.Empty;
+    private bool showForm;
+    private string? message;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthenticationState).User;
+        currentUserId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+
+        hotels = await Staff.GetHotelsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        result = await Staff.GetStaffAsync(query);
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        query.Page = 1;
+        await LoadAsync();
+    }
+
+    private async Task GoToPageAsync(int page)
+    {
+        query.Page = page;
+        await LoadAsync();
+    }
+
+    private void OpenForm()
+    {
+        message = null;
+        error = null;
+        showForm = true;
+    }
+
+    private void CloseForm() => showForm = false;
+
+    private async Task StaffSavedAsync(string fullName)
+    {
+        showForm = false;
+        message = $"The account of {fullName} was created.";
+        await LoadAsync();
+    }
+
+    private async Task ToggleStatusAsync(StaffListItem person)
+    {
+        var activate = person.Status != UserStatus.Active;
+        error = await Staff.SetActiveAsync(person.Id, activate, currentUserId);
+        message = error is null ? $"The account of {person.FullName} is now {(activate ? "active" : "disabled")}." : null;
+        await LoadAsync();
+    }
+}

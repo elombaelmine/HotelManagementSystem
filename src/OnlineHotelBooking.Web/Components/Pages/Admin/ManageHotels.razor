@@ -1,6 +1,257 @@
 @page "/admin/hotels"
+@inject IHotelAdminService HotelAdmin
 
-<ScreenPlaceholder Title="Hotels"
-                   Goal="List, create, edit, activate and suspend hotels."
-                   Requirements="FR-07, FR-11, FR-30"
-                   Screen="30, 30a" />
+<PageTitle>Hotels - StayEase</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 mb-0">Hotels</h1>
+    <button type="button" class="btn btn-primary" @onclick="() => OpenForm(null)">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Create hotel
+    </button>
+</div>
+
+@if (message is not null)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+
+@if (showForm)
+{
+    <HotelForm HotelId="editedHotelId" OnSaved="HotelSavedAsync" OnCancel="CloseForm" />
+}
+
+@if (hotelToDelete is not null)
+{
+    <div class="modal d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="delete-title" class="h5 mb-0">Delete @hotelToDelete.Name?</h2>
+                </div>
+                <div class="modal-body">
+                    @if (deleteError is null)
+                    {
+                        <p class="mb-0">This cannot be undone.</p>
+                    }
+                    else
+                    {
+                        <div class="alert alert-danger mb-0" role="alert">@deleteError</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-primary" @onclick="CloseDelete">Cancel</button>
+                    <button type="button" class="btn btn-danger" disabled="@(deleteError is not null)" @onclick="DeleteAsync">Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal-backdrop show"></div>
+}
+
+<div class="card mb-3">
+    <div class="card-body row g-3">
+        <div class="col-md-6 col-xl-5">
+            <label for="search" class="form-label">Search hotels</label>
+            <input id="search" type="search" class="form-control" placeholder="Hotel or manager name, then Enter"
+                   @bind="query.Search" @bind:after="ApplyFiltersAsync" />
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <label for="city" class="form-label">City</label>
+            <select id="city" class="form-select" @bind="query.City" @bind:after="ApplyFiltersAsync">
+                <option value="">All cities</option>
+                @foreach (var city in cities)
+                {
+                    <option value="@city">@city</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-6 col-xl-2">
+            <label for="status" class="form-label">Status</label>
+            <select id="status" class="form-select" @bind="query.Status" @bind:after="ApplyFiltersAsync">
+                <option value="">All statuses</option>
+                <option value="@HotelStatus.Active">Active</option>
+                <option value="@HotelStatus.Suspended">Suspended</option>
+            </select>
+        </div>
+        <div class="col-md-6 col-xl-2">
+            <label for="sort" class="form-label">Sort by</label>
+            <select id="sort" class="form-select" @bind="query.Sort" @bind:after="ApplyFiltersAsync">
+                <option value="@HotelSort.Name">Name (A–Z)</option>
+                <option value="@HotelSort.Rooms">Most rooms</option>
+                <option value="@HotelSort.Stars">Most stars</option>
+            </select>
+        </div>
+    </div>
+</div>
+
+<p class="text-secondary">
+    <i class="bi bi-info-circle text-primary" aria-hidden="true"></i>
+    Suspended hotels are hidden from search on the public site.
+</p>
+
+@if (result is null)
+{
+    <p class="text-secondary">Loading hotels...</p>
+}
+else if (result.TotalCount == 0)
+{
+    <div class="card">
+        <p class="card-body text-secondary mb-0">No hotel matches these filters.</p>
+    </div>
+}
+else
+{
+    <div class="card overflow-hidden">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4">Hotel</th>
+                        <th>City</th>
+                        <th>Stars</th>
+                        <th>Manager assigned</th>
+                        <th class="text-end">Rooms</th>
+                        <th class="ps-4">Status</th>
+                        <th class="text-end pe-4">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var hotel in result.Items)
+                    {
+                        <tr @key="hotel.Id">
+                            <td class="ps-4 fw-semibold">
+                                <div class="d-flex align-items-center gap-3">
+                                    @if (hotel.PhotoUrls.Count > 0)
+                                    {
+                                        <img src="@hotel.PhotoUrls[0]" alt="" width="56" height="40" class="rounded object-fit-cover" />
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-image text-secondary fs-4 text-center" style="width: 56px" aria-hidden="true"></i>
+                                    }
+                                    @hotel.Name
+                                </div>
+                            </td>
+                            <td>@hotel.City</td>
+                            <td class="text-primary text-nowrap" aria-label="@hotel.Stars out of 5 stars">
+                                @for (var star = 1; star <= 5; star++)
+                                {
+                                    <i class="bi @(star <= hotel.Stars ? "bi-star-fill" : "bi-star")" aria-hidden="true"></i>
+                                }
+                            </td>
+                            <td>@(hotel.ManagerName ?? "Not assigned")</td>
+                            <td class="text-end">@hotel.RoomCount</td>
+                            <td class="ps-4">
+                                <div class="form-check form-switch d-flex align-items-center gap-2 mb-0">
+                                    <input type="checkbox" class="form-check-input" aria-label="@hotel.Name is active"
+                                           checked="@(hotel.Status == HotelStatus.Active)" @onchange="() => ToggleStatusAsync(hotel)" />
+                                    <StatusBadge Value="hotel.Status" />
+                                </div>
+                            </td>
+                            <td class="text-end text-nowrap pe-4">
+                                <button type="button" class="btn btn-link p-1" aria-label="Edit @hotel.Name" title="Edit"
+                                        @onclick="() => OpenForm(hotel.Id)">
+                                    <i class="bi bi-pencil" aria-hidden="true"></i>
+                                </button>
+                                <button type="button" class="btn btn-link text-danger p-1" aria-label="Delete @hotel.Name" title="Delete"
+                                        @onclick="() => AskDelete(hotel)">
+                                    <i class="bi bi-trash" aria-hidden="true"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <p class="text-secondary mt-3 mb-0">Showing @result.Items.Count of @result.TotalCount hotels</p>
+    <Pager Page="result.Page" TotalPages="result.TotalPages" PageChanged="GoToPageAsync" />
+}
+
+@code {
+    private readonly HotelListQuery query = new();
+    private IReadOnlyList<string> cities = [];
+    private PagedResult<HotelListItem>? result;
+    private bool showForm;
+    private int? editedHotelId;
+    private HotelListItem? hotelToDelete;
+    private string? deleteError;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        cities = await HotelAdmin.GetCitiesAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        result = await HotelAdmin.GetHotelsAsync(query);
+
+        // The last hotel of the last page may have just disappeared: go back one page.
+        if (result.Items.Count == 0 && query.Page > 1)
+        {
+            query.Page--;
+            result = await HotelAdmin.GetHotelsAsync(query);
+        }
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        query.Page = 1;
+        await LoadAsync();
+    }
+
+    private async Task GoToPageAsync(int page)
+    {
+        query.Page = page;
+        await LoadAsync();
+    }
+
+    private void OpenForm(int? hotelId)
+    {
+        editedHotelId = hotelId;
+        message = null;
+        showForm = true;
+    }
+
+    private void CloseForm() => showForm = false;
+
+    private async Task HotelSavedAsync(string hotelName)
+    {
+        showForm = false;
+        message = $"{hotelName} was saved.";
+        cities = await HotelAdmin.GetCitiesAsync();
+        await LoadAsync();
+    }
+
+    private async Task ToggleStatusAsync(HotelListItem hotel)
+    {
+        var activate = hotel.Status != HotelStatus.Active;
+        await HotelAdmin.SetActiveAsync(hotel.Id, activate);
+        message = $"{hotel.Name} is now {(activate ? "active" : "suspended")}.";
+        await LoadAsync();
+    }
+
+    private void AskDelete(HotelListItem hotel)
+    {
+        message = null;
+        deleteError = null;
+        hotelToDelete = hotel;
+    }
+
+    private void CloseDelete() => hotelToDelete = null;
+
+    private async Task DeleteAsync()
+    {
+        deleteError = await HotelAdmin.DeleteHotelAsync(hotelToDelete!.Id);
+        if (deleteError is null)
+        {
+            message = $"{hotelToDelete.Name} was deleted.";
+            hotelToDelete = null;
+            cities = await HotelAdmin.GetCitiesAsync();
+            await LoadAsync();
+        }
+    }
+}

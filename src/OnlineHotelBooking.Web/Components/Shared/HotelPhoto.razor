@@ -1,0 +1,17 @@
+﻿@* A photo, or a simple picture when the hotel has no photo yet: <HotelPhoto Url="hotel.PhotoUrl" Alt="hotel.Name" /> *@
+
+@if (Url is null)
+{
+    <div class="photo photo-empty @Class"><i class="bi bi-@Icon" aria-hidden="true"></i></div>
+}
+else
+{
+    <img class="photo @Class" src="@Url" alt="@Alt" loading="lazy" />
+}
+
+@code {
+    [Parameter, EditorRequired] public string? Url { get; set; }
+    [Parameter] public string Alt { get; set; } = "";
+    [Parameter] public string Icon { get; set; } = "building";
+    [Parameter] public string Class { get; set; } = "";
+}

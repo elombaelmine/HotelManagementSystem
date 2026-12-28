@@ -1,11 +1,86 @@
-@page "/hotels/{HotelId:int}/room-types/{RoomTypeId:int}"
+@* The pop-up window with everything about one room type. HotelDetails opens it. *@
 
-<ScreenPlaceholder Title="Room details"
-                   Goal="Capacity, beds, equipment and price of one room type."
-                   Requirements="FR-16"
-                   Screen="4" />
+<div class="popup" @onclick="OnClose">
+    <div class="card popup-window" role="dialog" aria-modal="true" aria-labelledby="room-title"
+         @onclick:stopPropagation @onkeydown="CloseOnEscape">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-start gap-3">
+                <h2 id="room-title" class="h4 mb-1">@Room.Name</h2>
+                <button type="button" class="btn-close" aria-label="Close" @ref="closeButton" @onclick="OnClose"></button>
+            </div>
+            <p class="mb-3">
+                <strong class="fs-5">@Formats.Money(Room.PricePerNight)</strong>
+                <span class="text-secondary">/ night for your dates, before taxes</span>
+            </p>
+
+            <p>@Room.Description</p>
+            <ul class="tag-list mb-4">
+                <li><i class="bi bi-people text-primary" aria-hidden="true"></i> Up to @Room.Capacity @(Room.Capacity == 1 ? "guest" : "guests")</li>
+                <li><i class="bi bi-lamp text-primary" aria-hidden="true"></i> @Room.BedType</li>
+                @foreach (var item in Room.Equipment)
+                {
+                    <li><i class="bi bi-check-lg text-primary" aria-hidden="true"></i> @item</li>
+                }
+            </ul>
+
+            <h3 class="h6">Price per night by season</h3>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>Period</th>
+                            <th class="text-end">Night</th>
+                            <th class="text-end">Friday and Saturday</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Normal price</td>
+                            <td class="text-end">@Formats.Money(Room.BasePrice)</td>
+                            <td class="text-end">@Formats.Money(Room.BasePrice)</td>
+                        </tr>
+                        @foreach (var season in Room.Seasons)
+                        {
+                            <tr>
+                                <td>@Formats.Date(season.StartDate) to @Formats.Date(season.EndDate)</td>
+                                <td class="text-end">@Formats.Money(season.Price)</td>
+                                <td class="text-end">@Formats.Money(season.WeekendPrice ?? season.Price)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-link" @onclick="OnClose">Close</button>
+                <button type="button" class="btn btn-primary" disabled="@(Room.Status != RoomOfferStatus.Available)" @onclick="OnSelect">
+                    @(Room.Status switch
+                    {
+                        RoomOfferStatus.TooSmall => "Too small for your group",
+                        RoomOfferStatus.SoldOut => "Not available for your dates",
+                        _ => "Select this room"
+                    })
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 
 @code {
-    [Parameter] public int HotelId { get; set; }
-    [Parameter] public int RoomTypeId { get; set; }
+    [Parameter, EditorRequired] public RoomOffer Room { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnSelect { get; set; }
+
+    private ElementReference closeButton;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The keyboard follows the window, so Escape and Tab work at once.
+        if (firstRender)
+        {
+            await closeButton.FocusAsync();
+        }
+    }
+
+    private Task CloseOnEscape(KeyboardEventArgs key) => key.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
 }

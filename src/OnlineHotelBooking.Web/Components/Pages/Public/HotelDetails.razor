@@ -1,10 +1,297 @@
 @page "/hotels/{HotelId:int}"
+@inherits StayPage
+@inject IHotelCatalogService Catalog
+@inject IPricingService Pricing
+@inject ISettingsService Settings
+@inject NavigationManager Navigation
 
-<ScreenPlaceholder Title="Hotel details"
-                   Goal="Photos, description, amenities, reviews and available rooms of one hotel."
-                   Requirements="FR-16"
-                   Screen="3" />
+<PageTitle>@(hotel?.Name ?? "Hotel") - StayEase</PageTitle>
+
+@if (!isLoaded)
+{
+    <p class="text-secondary">Loading the hotel...</p>
+}
+else if (hotel is null)
+{
+    <section class="message-page">
+        <i class="bi bi-building" aria-hidden="true"></i>
+        <h1>Hotel not found</h1>
+        <p>This hotel does not exist, or it is closed for the moment.</p>
+        <a class="btn btn-primary" href="/hotels">See all hotels</a>
+    </section>
+}
+else
+{
+    <div class="gallery @(hotel.PhotoUrls.Count < 2 ? "gallery-single" : "")">
+        @if (hotel.PhotoUrls.Count == 0)
+        {
+            <HotelPhoto Url="@null" />
+        }
+        @foreach (var photo in showAllPhotos ? hotel.PhotoUrls : hotel.PhotoUrls.Take(5))
+        {
+            <HotelPhoto Url="@photo" Alt="@hotel.Name" />
+        }
+    </div>
+    @if (hotel.PhotoUrls.Count > 5)
+    {
+        <button type="button" class="btn btn-outline-primary btn-sm mt-2" @onclick="() => showAllPhotos = !showAllPhotos">
+            <i class="bi bi-images" aria-hidden="true"></i> @(showAllPhotos ? "Show fewer photos" : $"See all {hotel.PhotoUrls.Count} photos")
+        </button>
+    }
+
+    <header class="d-flex flex-wrap justify-content-between align-items-start gap-3 mt-4">
+        <div>
+            <h1 class="h3 mb-1">@hotel.Name</h1>
+            <Stars Count="hotel.Stars" />
+            <p class="text-secondary mb-2"><i class="bi bi-geo-alt" aria-hidden="true"></i> @hotel.Address, @hotel.City, @hotel.Country</p>
+            <RatingBadge Rating="hotel.Rating" ReviewCount="hotel.Reviews.Count" />
+        </div>
+        <a class="btn btn-outline-primary" href="@MapUrl" target="_blank" rel="noopener">
+            <i class="bi bi-map" aria-hidden="true"></i> View on map
+        </a>
+    </header>
+
+    <nav class="section-links my-4" aria-label="Sections of this page">
+        <a href="@SectionUrl("overview")">Overview</a>
+        <a href="@SectionUrl("rooms")">Rooms</a>
+        <a href="@SectionUrl("reviews")">Reviews</a>
+        <a href="@SectionUrl("policies")">Policies</a>
+    </nav>
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <section id="overview" class="mb-5">
+                <h2 class="h5">Overview</h2>
+                <p>@hotel.Description</p>
+                @if (hotel.Amenities.Count > 0)
+                {
+                    <h3 class="h6">Amenities</h3>
+                    <ul class="tag-list">
+                        @foreach (var amenity in hotel.Amenities)
+                        {
+                            <li><i class="bi bi-check-lg text-primary" aria-hidden="true"></i> @amenity</li>
+                        }
+                    </ul>
+                }
+                @if (hotel.Services.Count > 0)
+                {
+                    <h3 class="h6 mt-3">Extra services</h3>
+                    <ul class="tag-list">
+                        @foreach (var service in hotel.Services)
+                        {
+                            <li title="@service.Description">@service.Name · @Formats.Money(service.UnitPrice)</li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            <section id="rooms" class="mb-5">
+                <h2 class="h5">Available rooms</h2>
+                <p class="text-secondary">@StayText. Prices are before taxes.</p>
+                @if (hotel.Rooms.Count == 0)
+                {
+                    <p>This hotel has no rooms online yet.</p>
+                }
+                @foreach (var room in hotel.Rooms)
+                {
+                    var canBook = room.Status == RoomOfferStatus.Available;
+                    <article class="card room-card mb-3 @(room == selected ? "room-card-selected" : "") @(canBook ? "" : "room-card-off")" @key="room.RoomTypeId">
+                        <div class="card-body d-flex flex-wrap justify-content-between gap-3">
+                            <div>
+                                <h3 class="h6 mb-1">@room.Name</h3>
+                                <p class="text-secondary small mb-2">
+                                    <i class="bi bi-people" aria-hidden="true"></i> Up to @room.Capacity @(room.Capacity == 1 ? "guest" : "guests")
+                                    · @room.BedType
+                                </p>
+                                <p class="text-secondary small mb-2">@string.Join(" · ", room.Equipment)</p>
+                                <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => opened = room">Room details</button>
+                            </div>
+                            <div class="result-price">
+                                <strong>@Formats.Money(room.PricePerNight)</strong> <small class="text-secondary">/ night</small>
+                                @if (canBook)
+                                {
+                                    <button type="button" class="btn btn-sm mt-2 @(room == selected ? "btn-outline-primary" : "btn-primary")" @onclick="() => SelectAsync(room)">
+                                        @(room == selected ? "Selected" : "Select room")
+                                    </button>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-status badge-neutral mt-2">
+                                        @(room.Status == RoomOfferStatus.TooSmall ? "Too small for your group" : "Not available for your dates")
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                    </article>
+                }
+            </section>
+
+            <section id="reviews" class="mb-5">
+                <h2 class="h5">Guest reviews</h2>
+                @if (hotel.Reviews.Count == 0)
+                {
+                    <p class="text-secondary">No reviews yet. Guests can write one after their stay.</p>
+                }
+                else
+                {
+                    <div class="row g-4 mb-3">
+                        <div class="col-sm-4">
+                            <div class="kpi-value">@Formats.Rating(hotel.Rating)</div>
+                            <span class="text-secondary">@hotel.Reviews.Count @(hotel.Reviews.Count == 1 ? "review" : "reviews")</span>
+                        </div>
+                        <div class="col-sm-8">
+                            @for (var i = 5; i >= 1; i--)
+                            {
+                                var count = hotel.Reviews.Count(r => r.Rating == i);
+                                <div class="rating-row">
+                                    <span>@i</span>
+                                    <div class="bar-track m-0"><div style="width:@(100 * count / hotel.Reviews.Count)%"></div></div>
+                                    <span>@count</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                    <div class="row row-cols-1 row-cols-md-3 g-3">
+                        @foreach (var review in hotel.Reviews.Take(shownReviews))
+                        {
+                            <div class="col">
+                                <article class="card h-100">
+                                    <div class="card-body">
+                                        <div class="d-flex justify-content-between">
+                                            <strong>@review.GuestName</strong>
+                                            <span class="badge badge-status badge-info">@review.Rating / 5</span>
+                                        </div>
+                                        <p class="small my-2">@review.Comment</p>
+                                        <small class="text-secondary">@Formats.Date(review.Date)</small>
+                                    </div>
+                                </article>
+                            </div>
+                        }
+                    </div>
+                    @if (hotel.Reviews.Count > shownReviews)
+                    {
+                        <button type="button" class="btn btn-outline-primary btn-sm mt-3" @onclick="() => shownReviews += 6">Show more reviews</button>
+                    }
+                }
+            </section>
+
+            <section id="policies">
+                <h2 class="h5">Policies</h2>
+                <div class="access-box">
+                    <i class="bi bi-calendar-check text-primary" aria-hidden="true"></i> @CancellationText
+                </div>
+            </section>
+        </div>
+
+        <aside class="col-lg-4">
+            <div class="card booking-card">
+                <div class="card-body">
+                    <h2 class="h5">Your stay</h2>
+                    @if (error is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@error</div>
+                    }
+                    <dl class="booking-lines">
+                        <dt>Check-in</dt>
+                        <dd>@Formats.Date(stay.CheckIn)</dd>
+                        <dt>Check-out</dt>
+                        <dd>@Formats.Date(stay.CheckOut)</dd>
+                        <dt>Guests</dt>
+                        <dd>@GuestsText</dd>
+                        @if (selected is not null && price is not null)
+                        {
+                            <dt>Room</dt>
+                            <dd>@selected.Name@(stay.Rooms > 1 ? $" × {stay.Rooms}" : "")</dd>
+                            <dt>@price.Nights @(price.Nights == 1 ? "night" : "nights")</dt>
+                            <dd>@Formats.Money(price.RoomsSubtotal)</dd>
+                            <dt>Taxes</dt>
+                            <dd>@Formats.Money(price.Taxes)</dd>
+                            <dt class="booking-total">Total</dt>
+                            <dd class="booking-total">@Formats.Money(price.Total)</dd>
+                        }
+                    </dl>
+                    @if (selected is null)
+                    {
+                        <p class="text-secondary">No room is free for this stay. Try other dates.</p>
+                    }
+                    else
+                    {
+                        <a class="btn btn-primary w-100" href="@StayLinks.Book(selected.RoomTypeId, stay)">Book now</a>
+                        <p class="text-secondary small mt-2 mb-0">You need an account to book. @CancellationText</p>
+                    }
+                    <a class="d-inline-block mt-3" href="@StayLinks.Search(hotel.City, stay)">Change dates or guests</a>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    @if (opened is not null)
+    {
+        <RoomDetails Room="opened" OnClose="() => opened = null" OnSelect="SelectOpenedAsync" />
+    }
+}
 
 @code {
     [Parameter] public int HotelId { get; set; }
+
+    private bool isLoaded;
+    private HotelView? hotel;
+    private StaySearch stay = new();
+    private string? error;
+    private int freeHours;
+
+    private RoomOffer? selected;
+    private RoomOffer? opened;
+    private StayPrice? price;
+    private bool showAllPhotos;
+    private int shownReviews = 6;
+
+    private string GuestsText => Plural(stay.Adults, "adult", "adults")
+        + (stay.Children > 0 ? $", {Plural(stay.Children, "child", "children")}" : "")
+        + $", {Plural(stay.Rooms, "room", "rooms")}";
+
+    private string StayText => $"{Formats.Date(stay.CheckIn)} to {Formats.Date(stay.CheckOut)}, {GuestsText}";
+
+    private string CancellationText =>
+        $"Free cancellation until {freeHours} hours before your check-in day. A fee applies after that.";
+
+    private string MapUrl =>
+        $"https://www.google.com/maps/search/?api=1&query={Uri.EscapeDataString($"{hotel!.Name}, {hotel.Address}, {hotel.City}")}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        stay = ReadStay();
+        error = stay.GetError(Today);
+        if (error is not null)
+        {
+            // The hotel can still be shown, for tonight.
+            stay = new StaySearch { CheckIn = Today, CheckOut = Today.AddDays(1) };
+        }
+
+        freeHours = (await Settings.GetAsync()).FreeCancellationHours;
+        hotel = await Catalog.GetHotelAsync(HotelId, stay);
+        opened = null;
+        await SelectAsync(hotel?.Rooms.FirstOrDefault(r => r.Status == RoomOfferStatus.Available));
+        isLoaded = true;
+    }
+
+    private async Task SelectAsync(RoomOffer? room)
+    {
+        selected = room;
+        price = room is null
+            ? null
+            : await Pricing.CalculateAsync(new StayPriceRequest(stay.CheckIn, stay.CheckOut,
+                Enumerable.Repeat(room.RoomTypeId, stay.Rooms).ToList(), new Dictionary<int, int>()));
+    }
+
+    private async Task SelectOpenedAsync()
+    {
+        await SelectAsync(opened);
+        opened = null;
+    }
+
+    // "#rooms" alone would open the home page, because every address starts from there.
+    private string SectionUrl(string section) => $"{Navigation.Uri.Split('#')[0]}#{section}";
+
+    private static string Plural(int count, string one, string many) => $"{count} {(count == 1 ? one : many)}";
 }

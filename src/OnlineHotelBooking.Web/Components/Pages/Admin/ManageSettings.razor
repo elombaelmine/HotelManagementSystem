@@ -1,6 +1,84 @@
 @page "/admin/settings"
+@inject ISettingsService Settings
 
-<ScreenPlaceholder Title="Settings"
-                   Goal="Tax rate, free-cancellation deadline and cancellation fee."
-                   Requirements="FR-34"
-                   Screen="33" />
+<PageTitle>Settings - StayEase</PageTitle>
+
+<h1 class="h3 mb-4">Settings</h1>
+
+@if (saved)
+{
+    <div class="alert alert-success" role="status">The settings were saved.</div>
+}
+
+@if (input is null)
+{
+    <p class="text-secondary">Loading settings...</p>
+}
+else
+{
+    <EditForm Model="input" OnValidSubmit="SaveAsync">
+        <DataAnnotationsValidator />
+
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-body p-4">
+                        <h2 class="h5 mb-1"><i class="bi bi-calendar-check text-primary me-1" aria-hidden="true"></i> Booking rules</h2>
+                        <p class="text-secondary">Free cancellation period and cancellation fee</p>
+                        <div class="row g-3">
+                            <div class="col-sm-6">
+                                <label for="hours" class="form-label">Free cancellation (hours)</label>
+                                <InputNumber id="hours" class="form-control" @bind-Value="input.FreeCancellationHours" />
+                                <small class="text-secondary">Before the check-in day, with no fee</small>
+                                <ValidationMessage For="() => input.FreeCancellationHours" />
+                            </div>
+                            <div class="col-sm-6">
+                                <label for="fee" class="form-label">Cancellation fee (%)</label>
+                                <InputNumber id="fee" class="form-control" step="0.01" @bind-Value="input.CancelFeePercent" />
+                                <small class="text-secondary">Of the total price, after that deadline</small>
+                                <ValidationMessage For="() => input.CancelFeePercent" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-body p-4">
+                        <h2 class="h5 mb-1"><i class="bi bi-percent text-primary me-1" aria-hidden="true"></i> Taxes</h2>
+                        <p class="text-secondary">VAT applied to rooms and services</p>
+                        <label for="tax" class="form-label">Tax rate (%)</label>
+                        <InputNumber id="tax" class="form-control" step="0.01" @bind-Value="input.TaxPercent" />
+                        <small class="text-secondary">Used for new bookings. Existing invoices do not change.</small>
+                        <ValidationMessage For="() => input.TaxPercent" />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary mt-4" disabled="@isSaving">
+            <i class="bi bi-floppy" aria-hidden="true"></i> Save
+        </button>
+    </EditForm>
+}
+
+@code {
+    private SettingsInput? input;
+    private bool saved;
+    private bool isSaving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        input = await Settings.GetAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        saved = false;
+        isSaving = true;
+        await Settings.SaveAsync(input!);
+        isSaving = false;
+        saved = true;
+    }
+}
