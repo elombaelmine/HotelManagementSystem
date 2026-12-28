@@ -1,24 +1,32 @@
+using Microsoft.Extensions.DependencyInjection;
 using OnlineHotelBooking.Application.Interfaces;
 using OnlineHotelBooking.Application.Services;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace OnlineHotelBooking.Application;
 
 public static class DependencyInjection
 {
-    /// <summary>Register every business service here, one line per service.</summary>
+    /// <summary>
+    /// Register every business service here.
+    /// </summary>
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
-        // Shared logic, used by the search, online bookings and walk-ins.
+        // Receptionist services
+        services.AddScoped<IReceptionistService, ReceptionistService>();
+
+        // Shared hotel management services
         services.AddScoped<IAvailabilityService, AvailabilityService>();
         services.AddScoped<IPricingService, PricingService>();
         services.AddScoped<ICancellationPolicy, CancellationPolicy>();
+
+        // Hotel administration services
         services.AddScoped<IHotelAdminService, HotelAdminService>();
         services.AddScoped<IStaffService, StaffService>();
         services.AddScoped<ISettingsService, SettingsService>();
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IReportService, ReportService>();
         services.AddScoped<IHotelCatalogService, HotelCatalogService>();
+
         return services;
     }
 }

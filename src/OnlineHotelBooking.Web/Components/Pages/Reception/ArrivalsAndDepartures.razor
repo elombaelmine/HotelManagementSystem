@@ -1,6 +1,81 @@
-@page "/reception"
+@using OnlineHotelBooking.Application.Reception
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using OnlineHotelBooking.Application.Interfaces
 
-<ScreenPlaceholder Title="Arrivals and departures"
-                   Goal="Today's arrivals and departures at the receptionist's hotel."
-                   Requirements="FR-06, FR-23"
-                   Screen="16" />
+@inject IReceptionistService ReceptionistService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@code {
+    private ReceptionistDashboardDto? dashboard;
+
+    private bool isLoading = true;
+    private string? errorMessage;
+    private string searchText = string.Empty;
+
+    private List<ReceptionistReservationDto> FilteredArrivals =>
+        FilterReservations(dashboard?.Arrivals);
+
+    private List<ReceptionistReservationDto> FilteredDepartures =>
+        FilterReservations(dashboard?.Departures);
+
+    private List<ReceptionistReservationDto> FilterReservations(
+        IEnumerable<ReceptionistReservationDto>? reservations)
+    {
+        var items = reservations ??
+            Enumerable.Empty<ReceptionistReservationDto>();
+
+        if (string.IsNullOrWhiteSpace(searchText))
+            return items.ToList();
+
+        return items.Where(r =>
+            r.GuestName.Contains(
+                searchText, StringComparison.OrdinalIgnoreCase) ||
+            r.Reference.Contains(
+                searchText, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardAsync();
+    }
+
+    private async Task RefreshDashboardAsync()
+    {
+        await LoadDashboardAsync();
+    }
+
+    private async Task LoadDashboardAsync()
+    {
+        errorMessage = null;
+        isLoading = true;
+
+        try
+        {
+            var authenticationState =
+                await AuthenticationStateProvider.GetAuthenticationStateAsync();
+
+            var userId = authenticationState.User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                errorMessage =
+                    "Unable to identify the signed-in receptionist.";
+                return;
+            }
+
+            dashboard = await ReceptionistService.GetDashboardAsync(
+                userId,
+                DateTime.Today);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Unable to load dashboard: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

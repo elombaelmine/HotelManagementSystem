@@ -1,6 +1,352 @@
 @page "/reception/room-status"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using OnlineHotelBooking.Application.Reception
+@using OnlineHotelBooking.Domain.Enums
+@inject IReceptionistService ReceptionistService
+@inject AuthenticationStateProvider AuthenticationStateProvider
 
-<ScreenPlaceholder Title="Room status"
-                   Goal="Rooms by floor, with their status."
-                   Requirements="FR-26"
-                   Screen="19" />
+<PageTitle>Room Status | StayEase</PageTitle>
+
+<div class="room-board">
+
+    <header class="room-board-header">
+        <div>
+            <h2>Room status board</h2>
+            <p>
+                @DateTime.Today.ToString("dddd, dd MMMM yyyy")
+                · @hotelName
+                · Click a room to update its status
+            </p>
+        </div>
+
+        <a href="/reception" class="room-back-link">
+            ← Dashboard
+        </a>
+    </header>
+
+    @if (isLoading)
+    {
+        <div class="alert alert-info">Loading rooms...</div>
+    }
+    else if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+    else
+    {
+        <section class="room-filter-card">
+
+            <div class="room-filters">
+
+                <label>
+                    Floor
+                    <select class="form-select"
+                            @bind="selectedFloor">
+                        <option value="all">All floors</option>
+                        @foreach (var floor in rooms.Select(r => r.Floor).Distinct().OrderBy(f => f))
+                        {
+                            <option value="@floor.ToString()">
+                                Floor @floor
+                            </option>
+                        }
+                    </select>
+                </label>
+
+                <label>
+                    Room type
+                    <select class="form-select"
+                            @bind="selectedType">
+                        <option value="all">All room types</option>
+                        @foreach (var type in rooms.Select(r => r.RoomType).Distinct().OrderBy(t => t))
+                        {
+                            <option value="@type">@type</option>
+                        }
+                    </select>
+                </label>
+
+                <label>
+                    Status
+                    <select class="form-select"
+                            @bind="selectedStatus">
+                        <option value="all">All statuses</option>
+                        @foreach (var status in Enum.GetValues<RoomStatus>())
+                        {
+                            <option value="@status.ToString()">
+                                @FormatStatus(status.ToString())
+                            </option>
+                        }
+                    </select>
+                </label>
+
+                <button class="room-reset-button"
+                        @onclick="ResetFilters">
+                    Reset filters
+                </button>
+
+            </div>
+
+            <div class="room-status-summary">
+
+                <span class="status-count available">
+                    Available: @CountStatus("Available")
+                </span>
+
+                <span class="status-count occupied">
+                    Occupied: @CountStatus("Occupied")
+                </span>
+
+                <span class="status-count cleaning">
+                    Cleaning: @CountStatus("Cleaning")
+                </span>
+
+                <span class="status-count out-of-service">
+                    Out of service: @CountStatus("OutOfService")
+                </span>
+
+                <span class="room-visible-count">
+                    Showing @FilteredRooms.Count of @rooms.Count rooms
+                </span>
+
+            </div>
+        </section>
+
+        @if (FilteredRooms.Count == 0)
+        {
+            <div class="room-empty">
+                <h4>No rooms match these filters</h4>
+                <p>Try changing or resetting your filters.</p>
+            </div>
+        }
+        else
+        {
+            @foreach (var floorGroup in FilteredRooms
+                .GroupBy(r => r.Floor)
+                .OrderBy(g => g.Key))
+            {
+                <section class="room-floor-section">
+
+                    <h3>Floor @floorGroup.Key</h3>
+
+                    <div class="room-grid">
+
+                        @foreach (var room in floorGroup)
+                        {
+                            <div class="room-tile @GetStatusClass(room.Status)"
+                                 @key="room.RoomId">
+
+                                <div class="room-tile-top">
+                                    <strong>Room @room.RoomNumber</strong>
+                                    <span class="room-status-label">
+                                        @FormatStatus(room.Status)
+                                    </span>
+                                </div>
+
+                                <p>@room.RoomType</p>
+
+                                <label class="room-update-label">
+                                    Change status
+
+                                    <select class="form-select"
+                                            value="@room.Status"
+                                            disabled="@savingRoomId.HasValue"
+                                            @onchange="(e) => ChangeRoomStatusAsync(room, e.Value?.ToString())">
+
+                                        @foreach (var status in Enum.GetValues<RoomStatus>())
+                                        {
+                                            <option value="@status.ToString()">
+                                                @FormatStatus(status.ToString())
+                                            </option>
+                                        }
+
+                                    </select>
+                                </label>
+
+                                @if (savingRoomId == room.RoomId)
+                                {
+                                    <small>Saving...</small>
+                                }
+
+                            </div>
+                        }
+
+                    </div>
+                </section>
+            }
+        }
+
+        @if (!string.IsNullOrWhiteSpace(successMessage))
+        {
+            <div class="alert alert-success">@successMessage</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(updateError))
+        {
+            <div class="alert alert-danger">@updateError</div>
+        }
+    }
+</div>
+
+@code {
+    private List<ReceptionistRoomDto> rooms = [];
+
+    private string hotelName = "StayEase";
+
+    private bool isLoading = true;
+
+    private string? errorMessage;
+    private string? successMessage;
+    private string? updateError;
+
+    private string selectedFloor = "all";
+    private string selectedType = "all";
+    private string selectedStatus = "all";
+
+    private string? receptionistUserId;
+
+    private int? savingRoomId;
+
+    private List<ReceptionistRoomDto> FilteredRooms =>
+        rooms
+            .Where(r =>
+                selectedFloor == "all" ||
+                r.Floor.ToString() == selectedFloor)
+            .Where(r =>
+                selectedType == "all" ||
+                r.RoomType == selectedType)
+            .Where(r =>
+                selectedStatus == "all" ||
+                r.Status == selectedStatus)
+            .OrderBy(r => r.Floor)
+            .ThenBy(r => r.RoomNumber)
+            .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState =
+                await AuthenticationStateProvider
+                    .GetAuthenticationStateAsync();
+
+            receptionistUserId =
+                authState.User.FindFirstValue(
+                    ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(receptionistUserId))
+            {
+                errorMessage =
+                    "Unable to identify the signed-in receptionist.";
+                return;
+            }
+
+            await LoadRoomsAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadRoomsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(receptionistUserId))
+            return;
+
+        var result =
+            await ReceptionistService.GetRoomStatusesAsync(
+                receptionistUserId);
+
+        rooms = result.ToList();
+    }
+
+    private int CountStatus(string status)
+    {
+        return rooms.Count(r => r.Status == status);
+    }
+
+    private void ResetFilters()
+    {
+        selectedFloor = "all";
+        selectedType = "all";
+        selectedStatus = "all";
+    }
+
+    private static string FormatStatus(string status)
+    {
+        return status switch
+        {
+            "OutOfService" => "Out of service",
+            _ => status
+        };
+    }
+
+    private static string GetStatusClass(string status)
+    {
+        return status switch
+        {
+            "Available" => "room-available",
+            "Occupied" => "room-occupied",
+            "Cleaning" => "room-cleaning",
+            "OutOfService" => "room-out-of-service",
+            _ => ""
+        };
+    }
+
+    private async Task ChangeRoomStatusAsync(
+        ReceptionistRoomDto room,
+        string? newStatus)
+    {
+        successMessage = null;
+        updateError = null;
+
+        if (string.IsNullOrWhiteSpace(newStatus))
+            return;
+
+        if (!Enum.TryParse<RoomStatus>(
+            newStatus, out var parsedStatus))
+        {
+            updateError = "Invalid room status.";
+            return;
+        }
+
+        if (parsedStatus.ToString() == room.Status)
+            return;
+
+        if (string.IsNullOrWhiteSpace(receptionistUserId))
+        {
+            updateError = "Receptionist identity was not found.";
+            return;
+        }
+
+        var previousStatus = room.Status;
+
+        try
+        {
+            savingRoomId = room.RoomId;
+
+            await ReceptionistService.UpdateRoomStatusAsync(
+                receptionistUserId,
+                room.RoomId,
+                parsedStatus);
+
+            room.Status = parsedStatus.ToString();
+
+            successMessage =
+                $"Room {room.RoomNumber} updated successfully.";
+        }
+        catch (Exception ex)
+        {
+            room.Status = previousStatus;
+            updateError = ex.Message;
+        }
+        finally
+        {
+            savingRoomId = null;
+        }
+    }
+}

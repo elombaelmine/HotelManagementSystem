@@ -1,6 +1,234 @@
 @page "/reception/walk-in"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using OnlineHotelBooking.Application.Interfaces
+@using OnlineHotelBooking.Application.Reception
+@inject IReceptionistService ReceptionistService
+@inject AuthenticationStateProvider AuthenticationStateProvider
 
-<ScreenPlaceholder Title="Walk-in booking"
-                   Goal="Book a free room for a guest at the desk."
-                   Requirements="FR-25"
-                   Screen="18" />
+<PageTitle>Walk-in Booking | StayEase</PageTitle>
+
+<div class="container-fluid py-4">
+    <h3>New walk-in reservation</h3>
+    <p class="text-muted">Register a guest directly at the reception desk.</p>
+
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <div class="alert alert-success">@message</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(error))
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+
+    <div class="card mb-4">
+        <div class="card-header fw-bold">Guest details</div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">First name</label>
+                    <input class="form-control" @bind="request.FirstName" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Last name</label>
+                    <input class="form-control" @bind="request.LastName" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Phone</label>
+                    <input class="form-control" @bind="request.PhoneNumber" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Email</label>
+                    <input type="email" class="form-control" @bind="request.Email" />
+                </div>
+                <div class="col-md-12">
+                    <label class="form-label">ID / Passport number</label>
+                    <input class="form-control" @bind="request.IdNumber" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header fw-bold">Stay details</div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">Check-in</label>
+                    <input type="date" class="form-control"
+                           @bind="request.CheckInDate"
+                           @bind:format="yyyy-MM-dd" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Check-out</label>
+                    <input type="date" class="form-control"
+                           @bind="request.CheckOutDate"
+                           @bind:format="yyyy-MM-dd" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Adults</label>
+                    <input type="number" min="1" class="form-control"
+                           @bind="request.Adults" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Children</label>
+                    <input type="number" min="0" class="form-control"
+                           @bind="request.Children" />
+                </div>
+            </div>
+
+            <button class="btn btn-outline-primary mt-3"
+                    @onclick="SearchRoomsAsync" disabled="@isLoading">
+                Search available rooms
+            </button>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header fw-bold">Available rooms</div>
+        <div class="card-body">
+            @if (rooms.Count == 0)
+            {
+                <p class="text-muted">Search for available rooms.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Room</th>
+                                <th>Type</th>
+                                <th>Floor</th>
+                                <th>Capacity</th>
+                                <th>Price / night</th>
+                                <th>Select</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var room in rooms)
+                            {
+                                <tr>
+                                    <td>@room.RoomNumber</td>
+                                    <td>@room.RoomType</td>
+                                    <td>@room.Floor</td>
+                                    <td>@room.Capacity</td>
+                                    <td>@room.PricePerNight.ToString("N0")</td>
+                                    <td>
+                                        <input type="radio" name="room"
+                                               checked="@(request.RoomId == room.RoomId)"
+                                               @onchange="() => SelectRoom(room.RoomId)" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header fw-bold">Reservation summary</div>
+        <div class="card-body">
+            <p>Selected room: @(rooms.FirstOrDefault(r => r.RoomId == request.RoomId)?.RoomNumber ?? "None")</p>
+            <p>Number of nights: @Nights</p>
+            <h5>Estimated total: @EstimatedTotal.ToString("N0") FCFA</h5>
+
+            <button class="btn btn-primary"
+                    @onclick="CreateBookingAsync"
+                    disabled="@isLoading">
+                Create reservation & check in
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private WalkInBookingRequest request = new();
+    private List<WalkInRoomDto> rooms = new();
+    private bool isLoading;
+    private string message = string.Empty;
+    private string error = string.Empty;
+    private string receptionistUserId = string.Empty;
+
+    private int Nights =>
+        Math.Max(0, (request.CheckOutDate.Date -
+                     request.CheckInDate.Date).Days);
+
+    private decimal EstimatedTotal =>
+        rooms.FirstOrDefault(r => r.RoomId == request.RoomId)
+            ?.PricePerNight * Nights ?? 0m;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+
+        receptionistUserId =
+            state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+    }
+
+    private void SelectRoom(int roomId)
+    {
+        request.RoomId = roomId;
+    }
+
+    private async Task SearchRoomsAsync()
+    {
+        error = message = string.Empty;
+        rooms.Clear();
+
+        try
+        {
+            isLoading = true;
+
+            rooms = (await ReceptionistService.GetAvailableRoomsForWalkInAsync(
+                receptionistUserId,
+                request.CheckInDate,
+                request.CheckOutDate,
+                request.Adults + request.Children)).ToList();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task CreateBookingAsync()
+    {
+        error = message = string.Empty;
+
+        try
+        {
+            isLoading = true;
+
+            var result = await ReceptionistService.CreateWalkInBookingAsync(
+                receptionistUserId, request);
+
+            message = $"Reservation {result.Reference} created. " +
+                      $"Guest: {result.GuestName}. Room: {result.RoomNumber}. " +
+                      $"Total: {result.TotalAmount:N0} FCFA.";
+
+            request = new WalkInBookingRequest
+            {
+                CheckInDate = DateTime.Today,
+                CheckOutDate = DateTime.Today.AddDays(1)
+            };
+
+            rooms.Clear();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

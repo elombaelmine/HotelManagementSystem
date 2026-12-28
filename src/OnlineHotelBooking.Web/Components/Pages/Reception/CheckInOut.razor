@@ -1,6 +1,317 @@
 @page "/reception/check-in-out"
 
-<ScreenPlaceholder Title="Check-in / check-out"
-                   Goal="Check a guest in, or check out with the final bill."
-                   Requirements="FR-24"
-                   Screen="17" />
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using OnlineHotelBooking.Application.Reception
+
+@inject IReceptionistService ReceptionistService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Check-in & Check-out | StayEase</PageTitle>
+
+<div class="reception-page">
+
+    <div class="page-heading">
+        <div>
+            <h1>Check-in &amp; Check-out</h1>
+            <p>Manage guest arrivals and departures.</p>
+        </div>
+    </div>
+
+    <div class="operation-card">
+
+        <div class="card-heading">
+            <h2>Find reservation</h2>
+            <p>Enter the reservation reference to retrieve booking details.</p>
+        </div>
+
+        <div class="search-area">
+
+            <div class="field-group">
+                <label for="reservationReference">
+                    Reservation reference
+                </label>
+
+                <input id="reservationReference"
+                       type="text"
+                       @bind="reservationReference"
+                       placeholder="Enter reservation reference" />
+            </div>
+
+            <button type="button"
+                    class="primary-button"
+                    @onclick="FindReservationAsync"
+                    disabled="@isLoading">
+                Find reservation
+            </button>
+
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="error-message">
+                @errorMessage
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="success-message">
+                @successMessage
+            </div>
+        }
+
+    </div>
+
+    @if (reservation != null)
+    {
+        <div class="operation-card">
+
+            <div class="card-heading">
+                <h2>Reservation details</h2>
+                <span class="status-badge">
+                    @reservation.Status
+                </span>
+            </div>
+
+            <div class="details-grid">
+
+                <div class="detail-item">
+                    <span>Guest name</span>
+                    <strong>@reservation.GuestName</strong>
+                </div>
+
+                <div class="detail-item">
+                    <span>Reference</span>
+                    <strong>@reservation.Reference</strong>
+                </div>
+
+                <div class="detail-item">
+                    <span>Room number</span>
+                    <strong>@reservation.RoomNumbers</strong>
+                </div>
+
+                <div class="detail-item">
+                    <span>Room type</span>
+                    <strong>@reservation.RoomType</strong>
+                </div>
+
+                <div class="detail-item">
+                    <span>Check-in date</span>
+                    <strong>@reservation.CheckInDate.ToString("dd MMM yyyy")</strong>
+                </div>
+
+                <div class="detail-item">
+                    <span>Check-out date</span>
+                    <strong>@reservation.CheckOutDate.ToString("dd MMM yyyy")</strong>
+                </div>
+
+                <div class="detail-item">
+                    <span>Nights</span>
+                    <strong>@reservation.Nights</strong>
+                </div>
+
+                <div class="detail-item">
+                    <span>Balance due</span>
+                    <strong>@reservation.BalanceDue.ToString("N0")</strong>
+                </div>
+
+            </div>
+
+            <div class="operation-actions">
+
+                <div class="action-panel">
+                    <h3>Guest check-in</h3>
+
+                    <p>
+                        Confirm the guest's arrival and update the assigned
+                        room status.
+                    </p>
+
+                    <button type="button"
+                            class="primary-button"
+                            @onclick="ConfirmCheckInAsync"
+                            disabled="@(!CanCheckIn || isLoading)">
+                        Confirm check-in
+                    </button>
+                </div>
+
+                <div class="action-panel">
+                    <h3>Guest check-out</h3>
+
+                    <p>
+                        Complete the guest's departure.
+                    </p>
+
+                    <button type="button"
+                            class="secondary-button"
+                            @onclick="ConfirmCheckOutAsync"
+                            disabled="@(!CanCheckOut || isLoading)">
+                        Confirm check-out
+                    </button>
+                </div>
+
+            </div>
+
+        </div>
+    }
+
+</div>
+
+@code {
+
+    private string reservationReference = string.Empty;
+
+    private string receptionistUserId = string.Empty;
+
+    private ReceptionistReservationDto? reservation;
+
+    private bool isLoading = false;
+
+    private string errorMessage = string.Empty;
+
+    private string successMessage = string.Empty;
+
+    private bool CanCheckIn
+    {
+        get
+        {
+            return reservation != null &&
+                   reservation.Status == "Confirmed";
+        }
+    }
+
+    private bool CanCheckOut
+    {
+        get
+        {
+            return reservation != null &&
+                   reservation.Status == "CheckedIn";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authenticationState =
+            await AuthenticationStateProvider.GetAuthenticationStateAsync();
+
+        receptionistUserId =
+            authenticationState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? string.Empty;
+    }
+
+    private async Task FindReservationAsync()
+    {
+        errorMessage = string.Empty;
+        successMessage = string.Empty;
+        reservation = null;
+
+        if (string.IsNullOrWhiteSpace(receptionistUserId))
+        {
+            errorMessage = "Receptionist account could not be identified.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(reservationReference))
+        {
+            errorMessage = "Enter a reservation reference.";
+            return;
+        }
+
+        try
+        {
+            isLoading = true;
+
+            reservation =
+                await ReceptionistService.GetReservationByReferenceAsync(
+                    receptionistUserId,
+                    reservationReference.Trim());
+
+            if (reservation == null)
+            {
+                errorMessage = "Reservation not found.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ConfirmCheckInAsync()
+    {
+        if (!CanCheckIn || reservation == null)
+        {
+            return;
+        }
+
+        errorMessage = string.Empty;
+        successMessage = string.Empty;
+
+        try
+        {
+            isLoading = true;
+
+            await ReceptionistService.CheckInAsync(
+                receptionistUserId,
+                reservation.ReservationId);
+
+            successMessage = "Guest check-in completed successfully.";
+
+            await ReloadReservationAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ConfirmCheckOutAsync()
+    {
+        if (!CanCheckOut || reservation == null)
+        {
+            return;
+        }
+
+        errorMessage = string.Empty;
+        successMessage = string.Empty;
+
+        try
+        {
+            isLoading = true;
+
+            await ReceptionistService.CheckOutAsync(
+                receptionistUserId,
+                reservation.ReservationId);
+
+            successMessage = "Guest check-out completed successfully.";
+
+            await ReloadReservationAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ReloadReservationAsync()
+    {
+        reservation =
+            await ReceptionistService.GetReservationByReferenceAsync(
+                receptionistUserId,
+                reservationReference.Trim());
+    }
+
+}

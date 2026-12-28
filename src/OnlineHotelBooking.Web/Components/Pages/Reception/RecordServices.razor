@@ -1,6 +1,159 @@
 @page "/reception/services"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using OnlineHotelBooking.Application.Interfaces
+@using OnlineHotelBooking.Application.Reception
+@inject IReceptionistService ReceptionistService
+@inject AuthenticationStateProvider AuthenticationStateProvider
 
-<ScreenPlaceholder Title="Extra services"
-                   Goal="Add services used during a stay to the final bill."
-                   Requirements="FR-27"
-                   Screen="20" />
+<PageTitle>Record Services | StayEase</PageTitle>
+
+<div class="container-fluid py-4">
+    <h3>Record additional services</h3>
+    <p class="text-muted">Add services consumed by guests during their stay.</p>
+
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <div class="alert alert-success">@message</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(error))
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+
+    <div class="card mb-4">
+        <div class="card-header fw-bold">Guest reservation</div>
+        <div class="card-body">
+            <label class="form-label">Reservation reference</label>
+            <input class="form-control" @bind="request.ReservationReference"
+                   placeholder="Enter reservation reference" />
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header fw-bold">Available hotel services</div>
+        <div class="card-body">
+            @if (services.Count == 0)
+            {
+                <p class="text-muted">No active hotel services found.</p>
+            }
+            else
+            {
+                <div class="row g-3">
+                    @foreach (var service in services)
+                    {
+                        <div class="col-md-6 col-lg-4">
+                            <div class="border rounded p-3 h-100">
+                                <h5>@service.Name</h5>
+                                <p class="text-muted">@service.Description</p>
+                                <p class="fw-bold">@service.UnitPrice.ToString("N0") FCFA</p>
+
+                                <button class="btn btn-outline-primary"
+                                        @onclick="() => SelectService(service.ServiceId)">
+                                    Select service
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header fw-bold">Consumption details</div>
+        <div class="card-body">
+            <label class="form-label">Selected service</label>
+            <select class="form-select" @bind="request.ServiceId">
+                <option value="0">Select a service</option>
+                @foreach (var service in services)
+                {
+                    <option value="@service.ServiceId">@service.Name</option>
+                }
+            </select>
+
+            <label class="form-label mt-3">Quantity</label>
+            <input type="number" min="1" class="form-control"
+                   @bind="request.Quantity" />
+
+            <p class="mt-3">
+                Estimated charge:
+                <strong>@EstimatedCharge.ToString("N0") FCFA</strong>
+            </p>
+
+            <button class="btn btn-primary mt-2"
+                    @onclick="SaveConsumptionAsync"
+                    disabled="@isLoading">
+                Record service consumption
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private RecordServiceRequest request = new();
+    private List<ReceptionistServiceOptionDto> services = new();
+
+    private string receptionistUserId = string.Empty;
+    private string message = string.Empty;
+    private string error = string.Empty;
+    private bool isLoading;
+
+    private decimal EstimatedCharge =>
+        (services.FirstOrDefault(s => s.ServiceId == request.ServiceId)
+            ?.UnitPrice ?? 0m) * request.Quantity;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+
+        receptionistUserId =
+            state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+
+        await LoadServicesAsync();
+    }
+
+    private async Task LoadServicesAsync()
+    {
+        try
+        {
+            services = (await ReceptionistService
+                .GetHotelServicesAsync(receptionistUserId)).ToList();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private void SelectService(int serviceId)
+    {
+        request.ServiceId = serviceId;
+    }
+
+    private async Task SaveConsumptionAsync()
+    {
+        error = message = string.Empty;
+
+        try
+        {
+            isLoading = true;
+
+            await ReceptionistService.RecordServiceConsumptionAsync(
+                receptionistUserId, request);
+
+            message = "Service consumption successfully recorded.";
+
+            request = new RecordServiceRequest();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+} 
