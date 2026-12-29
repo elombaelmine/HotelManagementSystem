@@ -883,3 +883,5 @@ body {
         print-color-adjust: exact;
     }
 }
+
+@media print { .dashboard { display: block !important; } }

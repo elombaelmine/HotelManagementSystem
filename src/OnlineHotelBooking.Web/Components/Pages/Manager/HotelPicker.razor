@@ -1,0 +1,63 @@
+@* Hotel chosen by the manager. A manager with one hotel just sees its name.
+   Use: <HotelPicker HotelSelected="HotelSelectedAsync" /> (HotelSelectedAsync comes from ManagerPageBase). *@
+@inherits ComponentBase
+@inject IManagerHotelService HotelService
+@inject ManagerHotelSelection Selection
+
+@if (_loaded && _hotels.Count == 0)
+{
+    <div class="alert alert-warning mb-0" role="alert">
+        No hotel is assigned to your account yet. Ask the administrator to assign one.
+    </div>
+}
+else if (_hotels.Count == 1)
+{
+    <span class="badge badge-status badge-info fs-6"><i class="bi bi-building" aria-hidden="true"></i> @_hotels[0].Name</span>
+}
+else if (_hotels.Count > 1)
+{
+    <div class="d-flex align-items-center gap-2">
+        <label class="mb-0 text-secondary small" for="hotel-picker">Hotel</label>
+        <select id="hotel-picker" class="form-select w-auto" @onchange="ChangedAsync">
+            @foreach (var hotel in _hotels)
+            {
+                <option value="@hotel.Id" selected="@(hotel.Id == _selectedId)">@hotel.Name (@hotel.City)</option>
+            }
+        </select>
+    </div>
+}
+
+@code {
+    [Parameter] public EventCallback<int> HotelSelected { get; set; }
+
+    private IReadOnlyList<HotelOption> _hotels = [];
+    private int _selectedId;
+    private bool _loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _hotels = await HotelService.GetMyHotelsAsync();
+        _loaded = true;
+        if (_hotels.Count == 0)
+        {
+            return;
+        }
+
+        // Keep the hotel chosen on the previous screen when it is still one of mine.
+        _selectedId = _hotels.Any(h => h.Id == Selection.HotelId) ? Selection.HotelId!.Value : _hotels[0].Id;
+        Selection.HotelId = _selectedId;
+        await HotelSelected.InvokeAsync(_selectedId);
+    }
+
+    private async Task ChangedAsync(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var id))
+        {
+            return;
+        }
+
+        _selectedId = id;
+        Selection.HotelId = id;
+        await HotelSelected.InvokeAsync(id);
+    }
+}

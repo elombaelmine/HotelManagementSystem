@@ -22,6 +22,7 @@ builder.Services.AddApplication();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<AuthenticationStateProvider, RevalidatingUserStateProvider>();
 builder.Services.AddScoped<PhotoStorage>();
+builder.Services.AddScoped<ManagerHotelSelection>();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 
 var app = builder.Build();

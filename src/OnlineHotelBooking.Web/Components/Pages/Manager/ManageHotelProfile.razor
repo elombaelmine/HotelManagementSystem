@@ -1,6 +1,253 @@
 @page "/manager/hotel"
+@inject IManagerHotelService HotelService
 
-<ScreenPlaceholder Title="My hotel"
-                   Goal="Edit the profile, photos and amenities of the assigned hotel."
-                   Requirements="FR-07"
-                   Screen="22" />
+<PageTitle>Hotel profile - StayEase</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <h1 class="h3 mb-0">Hotel profile</h1>
+    <HotelPicker HotelSelected="HotelSelectedAsync" />
+</div>
+
+@if (Error is not null)
+{
+    <div class="alert alert-danger" role="alert">@Error</div>
+}
+
+@if (Notice is not null)
+{
+    <div class="alert alert-success" role="status">@Notice</div>
+}
+
+@if (HotelId > 0 && _input is not null)
+{
+    <EditForm Model="_input" OnValidSubmit="SaveAsync">
+        <DataAnnotationsValidator />
+
+        <div class="card mb-4">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h5 mb-0">General information</h2>
+                    <span>Status: <StatusBadge Value="_status" /></span>
+                </div>
+                <p class="text-secondary small">The status (active or suspended) is managed by the administrator.</p>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="name">Hotel name</label>
+                        <InputText id="name" class="form-control" @bind-Value="_input.Name" />
+                        <ValidationMessage For="() => _input.Name" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="city">City</label>
+                        <InputText id="city" class="form-control" @bind-Value="_input.City" />
+                        <ValidationMessage For="() => _input.City" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="country">Country</label>
+                        <InputText id="country" class="form-control" @bind-Value="_input.Country" />
+                        <ValidationMessage For="() => _input.Country" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="address">Address</label>
+                        <InputText id="address" class="form-control" @bind-Value="_input.Address" />
+                        <ValidationMessage For="() => _input.Address" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="phone">Phone</label>
+                        <InputText id="phone" class="form-control" @bind-Value="_input.PhoneNumber" />
+                        <ValidationMessage For="() => _input.PhoneNumber" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="email">Email</label>
+                        <InputText id="email" class="form-control" @bind-Value="_input.Email" />
+                        <ValidationMessage For="() => _input.Email" />
+                    </div>
+                    <div class="col-12">
+                        <span class="form-label d-block">Stars</span>
+                        <div role="radiogroup" aria-label="Number of stars">
+                            @foreach (var star in new[] { 1, 2, 3, 4, 5 })
+                            {
+                                var value = star;
+                                <button type="button" class="btn btn-link p-0 me-1 fs-4 text-decoration-none"
+                                        role="radio" aria-checked="@(_input.Stars == value ? "true" : "false")"
+                                        aria-label="@value star(s)" @onclick="() => _input.Stars = value">
+                                    <i class="bi @(value <= _input.Stars ? "bi-star-fill text-warning" : "bi-star text-secondary")"></i>
+                                </button>
+                            }
+                        </div>
+                        <ValidationMessage For="() => _input.Stars" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="description">Description</label>
+                        <InputTextArea id="description" class="form-control" rows="4" @bind-Value="_input.Description" />
+                        <ValidationMessage For="() => _input.Description" />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5">Photos</h2>
+                <p class="text-secondary small">Paste the web address of a photo, then press Add.</p>
+                <div class="input-group mb-2">
+                    <input type="url" class="form-control" placeholder="https://..." aria-label="Photo address"
+                           @bind="_photoUrl" @bind:event="oninput" />
+                    <button type="button" class="btn btn-outline-primary" @onclick="AddPhoto">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i> Add
+                    </button>
+                </div>
+                @if (_photoError is not null)
+                {
+                    <div class="validation-message mb-2">@_photoError</div>
+                }
+                @if (_input.PhotoUrls.Count == 0)
+                {
+                    <p class="text-secondary mb-0">No photo yet.</p>
+                }
+                else
+                {
+                    <div class="row g-3">
+                        @foreach (var url in _input.PhotoUrls.ToList())
+                        {
+                            var photo = url;
+                            <div class="col-6 col-md-3">
+                                <div class="position-relative">
+                                    <img src="@photo" alt="Hotel photo" class="img-fluid rounded" style="aspect-ratio:4/3;object-fit:cover;width:100%" />
+                                    <button type="button" class="btn btn-sm btn-light position-absolute top-0 end-0 m-1"
+                                            aria-label="Remove photo" @onclick="() => _input.PhotoUrls.Remove(photo)">
+                                        <i class="bi bi-trash" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5">Amenities</h2>
+                <div class="row g-2">
+                    @foreach (var amenity in _amenities)
+                    {
+                        var id = amenity.Id;
+                        <div class="col-6 col-md-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="amenity-@id"
+                                       checked="@_input.AmenityIds.Contains(id)"
+                                       @onchange="e => ToggleAmenity(id, (bool)(e.Value ?? false))" />
+                                <label class="form-check-label" for="amenity-@id">
+                                    <i class="bi bi-@AmenityIcon(amenity.Name)" aria-hidden="true"></i> @amenity.Name
+                                </label>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Save changes</button>
+    </EditForm>
+}
+
+@code {
+    private HotelProfileInput? _input;
+    private HotelStatus _status;
+    private IReadOnlyList<AmenityOption> _amenities = [];
+    private string _photoUrl = string.Empty;
+    private string? _photoError;
+
+    protected override async Task OnHotelChangedAsync()
+    {
+        _input = null;
+        _photoUrl = string.Empty;
+        _photoError = null;
+
+        var profile = await HotelService.GetProfileAsync(HotelId);
+        if (profile is null)
+        {
+            Error = "This hotel was not found.";
+            return;
+        }
+
+        _amenities = await HotelService.GetAmenitiesAsync();
+        _status = profile.Status;
+        _input = new HotelProfileInput
+        {
+            Name = profile.Name,
+            City = profile.City,
+            Country = profile.Country,
+            Address = profile.Address,
+            PhoneNumber = profile.PhoneNumber,
+            Email = profile.Email,
+            Stars = profile.Stars,
+            Description = profile.Description,
+            PhotoUrls = profile.PhotoUrls.ToList(),
+            AmenityIds = profile.AmenityIds.ToList()
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        Error = null;
+        Notice = null;
+        if (_input is null)
+        {
+            return;
+        }
+
+        var saved = await RunAsync(() => HotelService.SaveProfileAsync(HotelId, _input));
+        if (saved)
+        {
+            Notice = "Hotel profile saved.";
+        }
+    }
+
+    private void AddPhoto()
+    {
+        _photoError = null;
+        var url = _photoUrl.Trim();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            _photoError = "Enter a full web address that starts with http:// or https://.";
+            return;
+        }
+
+        if (_input!.PhotoUrls.Contains(url))
+        {
+            _photoError = "This photo is already in the list.";
+            return;
+        }
+
+        _input.PhotoUrls.Add(url);
+        _photoUrl = string.Empty;
+    }
+
+    private void ToggleAmenity(int id, bool selected)
+    {
+        if (selected && !_input!.AmenityIds.Contains(id))
+        {
+            _input.AmenityIds.Add(id);
+        }
+        else if (!selected)
+        {
+            _input!.AmenityIds.Remove(id);
+        }
+    }
+
+    private static string AmenityIcon(string name)
+    {
+        var n = name.ToLowerInvariant();
+        if (n.Contains("wi-fi") || n.Contains("wifi")) return "wifi";
+        if (n.Contains("pool")) return "water";
+        if (n.Contains("parking")) return "p-square";
+        if (n.Contains("restaurant") || n.Contains("breakfast")) return "cup-hot";
+        if (n.Contains("spa")) return "flower1";
+        if (n.Contains("gym") || n.Contains("fitness")) return "heart-pulse";
+        if (n.Contains("air")) return "snow";
+        if (n.Contains("shuttle") || n.Contains("transfer")) return "bus-front";
+        return "check2-circle";
+    }
+}

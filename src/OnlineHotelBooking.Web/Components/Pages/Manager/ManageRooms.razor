@@ -1,6 +1,317 @@
 @page "/manager/rooms"
+@inject IRoomManagementService RoomService
+@inject IRoomTypeService RoomTypeService
 
-<ScreenPlaceholder Title="Rooms"
-                   Goal="List, add, edit and delete rooms."
-                   Requirements="FR-09, FR-11"
-                   Screen="24" />
+<PageTitle>Rooms - StayEase</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <h1 class="h3 mb-0">Rooms</h1>
+    <div class="d-flex flex-wrap align-items-center gap-3">
+        <HotelPicker HotelSelected="HotelSelectedAsync" />
+        @if (HotelId > 0)
+        {
+            <button type="button" class="btn btn-primary" @onclick="OpenCreate" disabled="@(_types.Count == 0)">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Add room
+            </button>
+        }
+    </div>
+</div>
+
+@if (Error is not null && !_showForm)
+{
+    <div class="alert alert-danger" role="alert">@Error</div>
+}
+
+@if (Notice is not null)
+{
+    <div class="alert alert-success" role="status">@Notice</div>
+}
+
+@if (HotelId > 0 && _types.Count == 0)
+{
+    <div class="alert alert-info">Create a room type first, then add the rooms of this hotel.
+        <a href="/manager/room-types">Go to room types</a></div>
+}
+
+@if (HotelId > 0)
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label" for="search">Room number</label>
+                    <input id="search" class="form-control" @bind="_search" @bind:after="ReloadAsync" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="floor">Floor</label>
+                    <input id="floor" type="number" min="0" class="form-control" @bind="_floor" @bind:after="ReloadAsync" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="type">Room type</label>
+                    <select id="type" class="form-select" @bind="_typeId" @bind:after="ReloadAsync">
+                        <option value="">All types</option>
+                        @foreach (var t in _types)
+                        {
+                            <option value="@t.Id">@t.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="status">Status</label>
+                    <select id="status" class="form-select" @bind="_status" @bind:after="ReloadAsync">
+                        <option value="">All</option>
+                        @foreach (var s in Enum.GetValues<RoomStatus>())
+                        {
+                            <option value="@s">@(s == RoomStatus.OutOfService ? "Out of service" : s.ToString())</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="sort">Sort by</label>
+                    <div class="input-group">
+                        <select id="sort" class="form-select" @bind="_sort" @bind:after="ReloadAsync">
+                            <option value="@RoomSort.Number">Room number</option>
+                            <option value="@RoomSort.Floor">Floor</option>
+                            <option value="@RoomSort.Type">Room type</option>
+                            <option value="@RoomSort.Status">Status</option>
+                        </select>
+                        <button type="button" class="btn btn-outline-primary" @onclick="ToggleDirectionAsync"
+                                aria-label="Change sort direction">
+                            <i class="bi @(_descending ? "bi-sort-down" : "bi-sort-up")" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (_result is null || _result.Items.Count == 0)
+    {
+        <div class="card"><div class="card-body text-secondary">No room found.</div></div>
+    }
+    else
+    {
+        <div class="card">
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr><th>Room</th><th>Floor</th><th>Room type</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _result.Items)
+                        {
+                            var row = item;
+                            <tr>
+                                <td class="fw-semibold">@row.RoomNumber</td>
+                                <td>@row.Floor</td>
+                                <td>@row.RoomTypeName</td>
+                                <td><StatusBadge Value="row.Status" /></td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" aria-label="Edit room @row.RoomNumber" @onclick="() => OpenEdit(row)">
+                                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete room @row.RoomNumber" @onclick="() => AskDelete(row)">
+                                        <i class="bi bi-trash" aria-hidden="true"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <p class="text-secondary small mt-2 mb-0">@_result.TotalCount room(s)</p>
+        <Pager Page="_result.Page" TotalPages="_result.TotalPages" PageChanged="LoadPageAsync" />
+    }
+}
+
+<Modal Show="_showForm" Drawer="true" Title="@(_editingId is null ? "Add room" : "Edit room")" OnClose="CloseForm">
+    <ChildContent>
+        @if (Error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@Error</div>
+        }
+        <EditForm id="room-form" Model="_input" OnValidSubmit="SaveAsync">
+            <DataAnnotationsValidator />
+            <div class="row g-3 mb-3">
+                <div class="col-6">
+                    <label class="form-label" for="room-number">Room number</label>
+                    <InputText id="room-number" class="form-control" @bind-Value="_input.RoomNumber" />
+                    <ValidationMessage For="() => _input.RoomNumber" />
+                </div>
+                <div class="col-6">
+                    <label class="form-label" for="room-floor">Floor</label>
+                    <InputNumber id="room-floor" class="form-control" @bind-Value="_input.Floor" />
+                    <ValidationMessage For="() => _input.Floor" />
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="room-type">Room type</label>
+                <InputSelect id="room-type" class="form-select" @bind-Value="_input.RoomTypeId">
+                    <option value="0">Choose a room type</option>
+                    @foreach (var t in _types)
+                    {
+                        <option value="@t.Id">@t.Name</option>
+                    }
+                </InputSelect>
+                <ValidationMessage For="() => _input.RoomTypeId" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="room-status">Status</label>
+                <InputSelect id="room-status" class="form-select" @bind-Value="_input.Status">
+                    @foreach (var s in Enum.GetValues<RoomStatus>())
+                    {
+                        <option value="@s">@(s == RoomStatus.OutOfService ? "Out of service" : s.ToString())</option>
+                    }
+                </InputSelect>
+            </div>
+        </EditForm>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-primary" @onclick="CloseForm">Cancel</button>
+        <button type="submit" form="room-form" class="btn btn-primary">Save</button>
+    </Footer>
+</Modal>
+
+<Modal Show="_deleting is not null" Danger="true" Title="Delete this room?" OnClose="CancelDelete">
+    <ChildContent>
+        @if (Error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@Error</div>
+        }
+        <p class="mb-0">You are about to delete room <strong>@_deleting?.RoomNumber</strong>. This cannot be undone.</p>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-primary" @onclick="CancelDelete">Keep it</button>
+        <button type="button" class="btn btn-danger" @onclick="ConfirmDeleteAsync">Yes, delete</button>
+    </Footer>
+</Modal>
+
+@code {
+    private PagedResult<RoomRow>? _result;
+    private IReadOnlyList<RoomTypeOption> _types = [];
+    private string? _search;
+    private int? _floor;
+    private int? _typeId;
+    private RoomStatus? _status;
+    private RoomSort _sort = RoomSort.Number;
+    private bool _descending;
+    private int _page = 1;
+
+    private bool _showForm;
+    private int? _editingId;
+    private RoomInput _input = new();
+    private RoomRow? _deleting;
+
+    protected override async Task OnHotelChangedAsync()
+    {
+        _typeId = null;
+        _types = await RoomTypeService.GetOptionsAsync(HotelId);
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private Task ReloadAsync()
+    {
+        _page = 1;
+        return RunAsync(LoadAsync);
+    }
+
+    private Task ToggleDirectionAsync()
+    {
+        _descending = !_descending;
+        return ReloadAsync();
+    }
+
+    private Task LoadPageAsync(int page)
+    {
+        _page = page;
+        return RunAsync(LoadAsync);
+    }
+
+    private async Task LoadAsync()
+    {
+        _result = await RoomService.GetPageAsync(HotelId,
+            new RoomQuery(_search, _floor, _typeId, _status, _sort, _descending, _page));
+        _page = _result.Page;
+    }
+
+    private void OpenCreate()
+    {
+        Error = null;
+        Notice = null;
+        _editingId = null;
+        _input = new RoomInput { RoomTypeId = _types.Count == 1 ? _types[0].Id : 0 };
+        _showForm = true;
+    }
+
+    private void OpenEdit(RoomRow row)
+    {
+        Error = null;
+        Notice = null;
+        _editingId = row.Id;
+        _input = new RoomInput
+        {
+            RoomNumber = row.RoomNumber,
+            Floor = row.Floor,
+            RoomTypeId = row.RoomTypeId,
+            Status = row.Status
+        };
+        _showForm = true;
+    }
+
+    private void CloseForm()
+    {
+        _showForm = false;
+        Error = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        Error = null;
+        var wasNew = _editingId is null;
+        var saved = await RunAsync(async () =>
+        {
+            await RoomService.SaveAsync(HotelId, _editingId, _input);
+            await LoadAsync();
+        });
+        if (saved)
+        {
+            _showForm = false;
+            Notice = wasNew ? "Room added." : "Room updated.";
+        }
+    }
+
+    private void AskDelete(RoomRow row)
+    {
+        Error = null;
+        Notice = null;
+        _deleting = row;
+    }
+
+    private void CancelDelete()
+    {
+        _deleting = null;
+        Error = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_deleting is null)
+        {
+            return;
+        }
+
+        var target = _deleting;
+        var deleted = await RunAsync(async () =>
+        {
+            await RoomService.DeleteAsync(HotelId, target.Id);
+            await LoadAsync();
+        });
+        if (deleted)
+        {
+            _deleting = null;
+            Notice = "Room deleted.";
+        }
+    }
+}

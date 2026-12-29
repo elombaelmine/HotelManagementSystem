@@ -1,3 +1,11 @@
 @* Applies to every page of this folder: only this role can open them. *@
 @layout DashboardLayout
 @attribute [Authorize(Roles = Roles.HotelManager)]
+@inherits ManagerPageBase
+@using OnlineHotelBooking.Application.Manager
+@using OnlineHotelBooking.Web.Components.Shared.Charts
+@using OnlineHotelBooking.Web.Components.Shared.Dialogs
+@using HotelOption = OnlineHotelBooking.Application.Manager.HotelOption
+@using ReviewItem = OnlineHotelBooking.Application.Manager.ReviewItem
+@using AmenityOption = OnlineHotelBooking.Application.Manager.AmenityOption
+@using HotelReport = OnlineHotelBooking.Application.Manager.HotelReport

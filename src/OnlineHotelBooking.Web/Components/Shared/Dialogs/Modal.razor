@@ -1,0 +1,42 @@
+@* A dialog that needs no JavaScript.
+   <Modal Show="_open" Title="Add room" OnClose="Close">
+       <ChildContent>...form...</ChildContent>
+       <Footer><button class="btn btn-primary" type="submit" form="my-form">Save</button></Footer>
+   </Modal>
+   Drawer="true" slides it in from the right (side form). Danger="true" is for delete confirmations. *@
+
+@if (Show)
+{
+    <div class="modal-backdrop fade show"></div>
+    <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="@_titleId">
+        <div class="modal-dialog modal-dialog-scrollable @(Drawer ? "modal-dialog-end" : "modal-dialog-centered")">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5 mb-0 @(Danger ? "text-danger" : null)" id="@_titleId">@Title</h2>
+                    <button type="button" class="btn-close" aria-label="Close" @onclick="OnClose"></button>
+                </div>
+                <div class="modal-body">
+                    @ChildContent
+                </div>
+                @if (Footer is not null)
+                {
+                    <div class="modal-footer">
+                        @Footer
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly string _titleId = "modal-title-" + Guid.NewGuid().ToString("N");
+
+    [Parameter] public bool Show { get; set; }
+    [Parameter] public string Title { get; set; } = string.Empty;
+    [Parameter] public bool Drawer { get; set; }
+    [Parameter] public bool Danger { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+}

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using OnlineHotelBooking.Application.Manager;
 using OnlineHotelBooking.Application.Interfaces;
 using OnlineHotelBooking.Application.Services;
 
@@ -26,6 +27,16 @@ public static class DependencyInjection
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IReportService, ReportService>();
         services.AddScoped<IHotelCatalogService, HotelCatalogService>();
+
+        // Hotel manager (Manager folder of the Web project).
+        services.AddScoped<IManagerHotelService, ManagerHotelService>();
+        services.AddScoped<IRoomTypeService, RoomTypeService>();
+        services.AddScoped<IRoomManagementService, RoomManagementService>();
+        services.AddScoped<ISeasonalPriceService, SeasonalPriceService>();
+        services.AddScoped<IExtraServiceService, ExtraServiceService>();
+        services.AddScoped<IManagerReservationService, ManagerReservationService>();
+        services.AddScoped<IHotelReviewService, HotelReviewService>();
+        services.AddScoped<IManagerReportService, ManagerReportService>();
 
         return services;
     }
