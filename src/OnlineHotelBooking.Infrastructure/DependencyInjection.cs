@@ -5,6 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 using OnlineHotelBooking.Domain.Entities;
 using OnlineHotelBooking.Infrastructure.Data;
 using OnlineHotelBooking.Infrastructure.Identity;
+using OnlineHotelBooking.Application.Interfaces;
+using OnlineHotelBooking.Application.Services;
 using OnlineHotelBooking.Infrastructure.CustomerBookings;
 
 namespace OnlineHotelBooking.Infrastructure;
@@ -43,6 +45,15 @@ public static class DependencyInjection
 
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<DatabaseSeeder>();
+        services.AddScoped<IAvailabilityService, AvailabilityService>();
+        services.AddScoped<IPricingService, PricingService>();
+        services.AddScoped<ICancellationPolicy, CancellationPolicy>();
+        services.AddScoped<IHotelAdminService, HotelAdminService>();
+        services.AddScoped<IStaffService, StaffService>();
+        services.AddScoped<ISettingsService, SettingsService>();
+        services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<IReportService, ReportService>();
+        services.AddScoped<IHotelCatalogService, HotelCatalogService>();
         services.AddScoped<CustomerBookingService>();
 
         return services;
